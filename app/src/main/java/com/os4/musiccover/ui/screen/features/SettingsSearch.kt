@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.os4.musiccover.CoverActivity
 import com.os4.musiccover.ExtrasActivity
 import com.os4.musiccover.FlipActivity
+import com.os4.musiccover.FpQuickActivity
 import com.os4.musiccover.MediaCardActivity
 import com.os4.musiccover.MiniPlayerActivity
 import com.os4.musiccover.R
@@ -93,6 +94,9 @@ private val PAGES = listOf(
     SearchPage(TransitActivity::class.java, 0, listOf(R.string.features_transit_title),
         listOf(R.string.transit_enabled, R.string.commute_title, R.string.pickup_enabled,
             R.string.features_transit_summary)),
+    SearchPage(FpQuickActivity::class.java, 0, listOf(R.string.features_fpquick_title),
+        listOf(R.string.fpquick_enabled, R.string.fpquick_time, R.string.fpquick_layout,
+            R.string.fpquick_items, R.string.features_fpquick_summary)),
     SearchPage(FlipActivity::class.java, 0, listOf(R.string.flip_title),
         listOf(R.string.flip_hinge_art, R.string.flip_face_left, R.string.flip_vol_ring, R.string.flip_prog_ring,
             R.string.flip_lyric_size, R.string.flip_rear, R.string.flip_rear_alone, R.string.flip_rear_auto,

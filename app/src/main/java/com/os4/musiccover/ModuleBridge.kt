@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 zyl6932 (HyperMusicCover, https://github.com/zyl6932/HyperMusicCover)
 // Modifications Copyright (C) 2026 Lewewe (HyperMusicCover-Enhanced, https://github.com/Lewewe/HyperMusicCover-Enhanced)
 // Modifications Copyright (C) 2026 dagu
@@ -301,6 +301,10 @@ object ModuleBridge {
         /** 取餐码云端名单状态：更新日期（空串=从未同步）与小程序个数。 */
         val rulesDate: String = "",
         val rulesCount: Int = 0,
+        /** 指纹快捷功能: the module's config JSON (FingerprintQuick.configJson). */
+        val fpQuick: String = "{}",
+        val fpQuickSystem: Boolean = true,
+        val fpQuickOk: Boolean = false,
     ) {
         /** "Artist - Title" out of the module's packageName|song|artist key. */
         val trackLabel: String
@@ -647,6 +651,33 @@ object ModuleBridge {
 
     fun setChargeIsland(context: Context, on: Boolean) =
         send(context, "chargeisland") { putExtra("on", on) }
+
+    /** 指纹快捷功能: whole config JSON as FingerprintQuick reads it. */
+    fun setFpQuick(context: Context, json: String) =
+        send(context, "fpquick") { putExtra("json", json) }
+
+    /** 指纹快捷功能: the system's own switch for the menu (fod_quick_open). */
+    fun setFpQuickSystem(context: Context, on: Boolean) =
+        send(context, "fpquick") { putExtra("sys", on) }
+
+    /** 指纹快捷功能: packages that have launcher shortcuts; null when the module did not answer. */
+    suspend fun fpQuickShortcutApps(context: Context): Set<String>? =
+        ask(context, "fpquick") { putExtra("shortcutapps", true) }
+            ?.getStringArray("pkgs")?.toSet()
+
+    class FpShortcut(val id: String, val label: String, val icon: Bitmap?)
+
+    /** 指纹快捷功能: an app's launcher shortcuts, asked of SystemUI (it holds ACCESS_SHORTCUTS). */
+    suspend fun fpQuickShortcuts(context: Context, pkg: String): List<FpShortcut>? {
+        val b = ask(context, "fpquick") { putExtra("shortcuts", pkg) } ?: return null
+        val ids = b.getStringArray("ids") ?: return null
+        val labels = b.getStringArray("labels") ?: return null
+        return ids.indices.map { i ->
+            val png = b.getByteArray("icon$i")
+            FpShortcut(ids[i], labels.getOrElse(i) { ids[i] },
+                png?.let { BitmapFactory.decodeByteArray(it, 0, it.size) })
+        }
+    }
 
     fun setFodAfterFace(context: Context, on: Boolean) =
         send(context, "fodface") { putExtra("on", on) }
@@ -1245,6 +1276,9 @@ object ModuleBridge {
             pickup = b.getBoolean("pickup", true),
             rulesDate = b.getString("rulesdate") ?: "",
             rulesCount = b.getInt("rulescount", 0),
+            fpQuick = b.getString("fpquick") ?: "{}",
+            fpQuickSystem = b.getBoolean("fpquicksys", true),
+            fpQuickOk = b.getBoolean("fpquickok", false),
             geometry = Geometry(
                 screenW = b.getInt("sw", 0),
                 screenH = b.getInt("sh", 0),

@@ -29,6 +29,12 @@
         <package android:name="org.lsposed.manager" />
         <!-- The module's own scopes: the home page's missing-scope card only names ones installed. -->
         <package android:name="com.android.systemui" />
+        <!-- 指纹快捷功能的 app picker：launchable 的应用（名称与图标）都靠这条可见，
+             没有它 Android 11+ 的包可见性只会返回极少数应用，录音等动作也取不到图标。 -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <package android:name="com.miui.miwallpaper" />
         <package android:name="com.miui.aod" />
         <package android:name="miui.systemui.plugin" />
@@ -184,6 +190,15 @@
             android:name=".TransitActivity"
             android:exported="false"
             android:label="@string/features_transit_title"
+            android:theme="@style/Theme.HyperMusicCover" />
+        <activity
+            android:name=".FpQuickActivity"
+            android:exported="false"
+            android:label="@string/features_fpquick_title"
+            android:theme="@style/Theme.HyperMusicCover" />
+        <activity
+            android:name=".FpPickActivity"
+            android:exported="false"
             android:theme="@style/Theme.HyperMusicCover" />
         <activity
             android:name=".FlipActivity"

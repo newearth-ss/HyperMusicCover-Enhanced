@@ -19,6 +19,10 @@
 # field names; renamed, every one of them came back null.
 -keepclassmembers class com.os4.musiccover.MediaCardRuntime$FlipViews { <fields>; }
 
+# 指纹快捷功能: Main's ProbeReceiver-side calls and callbacks between the hooked
+# MiuiGxzwQuickOpenView and our classes all go through reflection or framework callbacks.
+-keep class com.os4.musiccover.fingerprint.** { *; }
+
 # HyperStanza is a separate APK compiled against these names; renamed, its engine fails to load.
 -keep class com.os4.musiccover.aliveapi.** { *; }
 

@@ -196,6 +196,14 @@ private fun FeatureList(
                 }
                 GlassPanel(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
                     ArrowPreference(
+                        title = stringResource(R.string.features_fpquick_title),
+                        startAction = { FeatureIcon(R.drawable.ic_features_fpquick) },
+                        summary = stringResource(R.string.features_fpquick_summary),
+                        onClick = { onOpen(com.os4.musiccover.FpQuickActivity::class.java) },
+                    )
+                }
+                GlassPanel(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+                    ArrowPreference(
                         title = stringResource(R.string.flip_title),
                         startAction = { FeatureIcon(R.drawable.ic_features_flip, enabled = flip) },
                         summary = stringResource(if (flip) R.string.flip_summary else R.string.flip_unsupported),
@@ -1613,6 +1621,8 @@ internal fun ValueSlider(
     displayScale: Float = 1f,
     decimal: Boolean = false,
     steps: Int = 0,
+    label: ((Float) -> String)? = null,
+    onValueChangeFinished: (() -> Unit)? = null,
     onValueChange: (Float) -> Unit,
 ) {
     fun number(raw: Float): String {
@@ -1623,6 +1633,7 @@ internal fun ValueSlider(
             else -> shown.toInt().toString()
         }
     }
+    val shown = label?.invoke(value) ?: (number(value) + unit)
     var editing by rememberSaveable { mutableStateOf(false) }
     var input by rememberSaveable { mutableStateOf("") }
     var initialInput by rememberSaveable { mutableStateOf("") }
@@ -1637,7 +1648,7 @@ internal fun ValueSlider(
             enabled = enabled,
             endActions = {
                 MiuixText(
-                    text = number(value) + unit,
+                    text = shown,
                     modifier = Modifier
                         .clickable(enabled = enabled) {
                             initialInput = number(value)
@@ -1676,6 +1687,7 @@ internal fun ValueSlider(
             // side of the detent out of what this slider can be set to. Off, deliberately: the
             // detent is there to be felt, not to stop the finger short.
             magnetThreshold = 0f,
+            onValueChangeFinished = onValueChangeFinished,
         )
     }
 

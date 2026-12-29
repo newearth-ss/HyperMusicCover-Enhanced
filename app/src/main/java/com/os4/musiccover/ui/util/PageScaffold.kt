@@ -115,6 +115,13 @@ fun PageScaffold(
     topGlow: Color? = null,
     /** Drawn over the whole page, top bar included: where a glass menu opened from the bar goes. */
     overlay: @Composable BoxScope.(backdrop: Backdrop?) -> Unit = {},
+    /** A floating action button, placed by the Scaffold. Default: none. */
+    floatingActionButton: @Composable () -> Unit = {},
+    /**
+     * Page-owned popups. Drawn inside the page's backdrop scope but outside the recorded body,
+     * so glass dialogs sample the page they cover. Default: none.
+     */
+    dialogs: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
@@ -125,13 +132,16 @@ fun PageScaffold(
     // In MainActivity the root Scaffold hosts popups over the whole window (KernelSU's way); a
     // sub-activity's page is the root, so it hosts them itself and they sample its backdrop.
     val isRoot = !LocalHasPopupHost.current
+    val pageBackdrop = backdrop.takeIf { blurActive }
     CompositionLocalProvider(
         LocalHasPopupHost provides true,
-        LocalPopupBackdrop provides if (isRoot) backdrop.takeIf { blurActive } else LocalPopupBackdrop.current,
+        LocalPopupBackdrop provides if (isRoot) pageBackdrop else LocalPopupBackdrop.current,
+        LocalPageBackdrop provides if (isRoot) pageBackdrop else LocalPageBackdrop.current,
     ) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         popupHost = { if (isRoot) MiuixPopupHost() },
+        floatingActionButton = floatingActionButton,
         topBar = {
             // Over a top glow the bar's dark blend read as a black band at rest: it comes in as the
             // list scrolls under it instead.
@@ -206,6 +216,12 @@ fun PageScaffold(
                     )
                 }
             }
+            // miuix's Scaffold hands the dialog and popup state lists (LocalDialogStates and
+            // friends) to its content only. A dialog composed as a sibling of the Scaffold
+            // writes into the default list, which no popup host renders - so the dialog never
+            // shows and its caller looks inert. Compose the page's dialogs inside the content,
+            // where the Scaffold's popupHost can see them.
+            dialogs()
         }
     }
     overlay(backdrop.takeIf { blurActive })

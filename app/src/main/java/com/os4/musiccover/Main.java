@@ -7,6 +7,8 @@
 // Modifications Copyright (C) 2026 puhboo
 package com.os4.musiccover;
 
+import com.os4.musiccover.fingerprint.FingerprintQuick;
+
 import android.animation.ValueAnimator;
 import android.app.Application;
 import android.content.BroadcastReceiver;
@@ -68,7 +70,7 @@ public class Main extends XposedModule {
     public Main() {
     }
 
-    static final String TAG = "[MCProbe] ";
+    public static final String TAG = "[MCProbe] ";
     private static final String ACTION = "com.os4.musiccover.PROBE";
 
     private static final String CLS_CONTAINER =
@@ -1190,6 +1192,12 @@ public class Main extends XposedModule {
         SubScreenRebind.INSTANCE.install(cl);
         // "Has notifications" as the clock faces are told it, less the rows nobody can see.
         NotifPresence.install(cl);
+        // 指纹快捷功能：解锁后按住指纹弹出的蜂窝菜单。缺类时只丢这一个功能。
+        try {
+            FingerprintQuick.install(cl);
+        } catch (Throwable t) {
+            Xp.w(TAG + "fpquick: install failed: " + t);
+        }
 
         // Active intelligence: 高德 bus/subway island and the 取餐码 island. Each installs on
         // its own terms so a missing OEM class costs only that feature.
@@ -3705,6 +3713,16 @@ public class Main extends XposedModule {
                                 + "\n" + ExtensionSpectrum.describe());
                     } else if ("mediastate".equals(op)) {
                         setResultData(MediaCardRuntime.describe());
+                    } else if ("fpquick".equals(op)) {
+                        // 指纹快捷功能: --es json '{...}' 保存配置; --ez sys 写系统开关; --ez shortcutapps true 回应用列表; --es shortcuts pkg 回该应用的快捷方式。
+                        if (i.hasExtra("sys")) FingerprintQuick.setSystemSwitch(c, i.getBooleanExtra("sys", true));
+                        if (i.getBooleanExtra("shortcutapps", false)) {
+                            setResultExtras(FingerprintQuick.shortcutApps(c));
+                        }
+                        if (i.hasExtra("shortcuts")) {
+                            setResultExtras(FingerprintQuick.shortcuts(c, i.getStringExtra("shortcuts")));
+                        }
+                        setResultData(FingerprintQuick.apply(c, i.getStringExtra("json")));
                     } else if ("minicfg".equals(op)) {
                         MiniPlayerRuntime.applyConfig(c, i.getStringExtra("json"));
                         saveState();
@@ -3726,6 +3744,9 @@ public class Main extends XposedModule {
                         out.putString("minicfg", MiniPlayerRuntime.configJson(c));
                         out.putBoolean("notificationcompactavailable", MiniPlayerRuntime.notificationCompactingAvailable(c));
                         out.putBoolean("fod", MiniPlayerRuntime.hasFingerprintSensor(c));
+                        out.putString("fpquick", FingerprintQuick.configJson(c));
+                        out.putBoolean("fpquicksys", FingerprintQuick.systemSwitch(c));
+                        out.putBoolean("fpquickok", FingerprintQuick.installed());
                         float[] shortcuts = MiniPlayerRuntime.shortcutGeometry();
                         if (shortcuts != null) out.putFloatArray("minishortcuts", shortcuts);
                         out.putBoolean("auto", sAuto);
