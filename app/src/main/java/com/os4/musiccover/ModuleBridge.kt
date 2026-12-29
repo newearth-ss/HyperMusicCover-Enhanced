@@ -39,6 +39,9 @@ object ModuleBridge {
     private const val ACTION = "com.os4.musiccover.PROBE"
     private const val TARGET = "com.android.systemui"
     private const val QUERY_TIMEOUT_MS = 1500L
+    private const val REFRESH_TIMEOUT_MS = 25_000L
+    private const val ACTION_TRIP = "com.os4.musiccover.METRO_TRIP"
+    private const val METRO_PKG = "com.miui.personalassistant"
 
 
     data class State(
@@ -291,6 +294,13 @@ object ModuleBridge {
         /** The lock screen's torch and camera, in px; see MiniPlayerRuntime.shortcutGeometry. */
         val miniShortcuts: FloatArray? = null,
         val geometry: Geometry = Geometry(),
+        /** 主动智能：地铁行程上岛开关（Settings.TRANSIT）。 */
+        val transit: Boolean = true,
+        /** 主动智能：取餐码上岛开关（Settings.PICKUP）。 */
+        val pickup: Boolean = true,
+        /** 取餐码云端名单状态：更新日期（空串=从未同步）与小程序个数。 */
+        val rulesDate: String = "",
+        val rulesCount: Int = 0,
     ) {
         /** "Artist - Title" out of the module's packageName|song|artist key. */
         val trackLabel: String
@@ -488,6 +498,66 @@ object ModuleBridge {
     }
 
     fun setAuto(context: Context, on: Boolean) = send(context, "auto") { putExtra("on", on) }
+    /** 主动智能：地铁行程上岛（高德公交/地铁逐站卡片）。 */
+    fun setTransit(context: Context, on: Boolean) =
+        send(context, "transitcfg") { putExtra("on", on) }
+
+    /** 主动智能：取餐码上岛。SystemUI 读取页面并自行发布岛。 */
+    fun setPickup(context: Context, on: Boolean) =
+        send(context, "pickup") { putExtra("on", on) }
+
+    /** 取餐码云端名单刷新结果：ok 表示拉取成功，said 是给人看的说明。 */
+    data class PickupRefresh(val ok: Boolean, val said: String)
+
+    /**
+     * 让 SystemUI 去 OPPO 那儿拉一次取餐码云端名单。
+     * 走有序广播等回包（同步是网络往返，超时放宽到 25 秒）。
+     */
+    suspend fun refreshPickupRules(context: Context): PickupRefresh {
+        val reply = broadcast(
+            context.applicationContext,
+            intent("cloud").apply { putExtra("do", "fetch") },
+            REFRESH_TIMEOUT_MS,
+        ) ?: return PickupRefresh(false, "同步超时：模块没有在 ${REFRESH_TIMEOUT_MS / 1000} 秒内回答")
+        return PickupRefresh(reply.extras?.getBoolean("ok", false) == true, reply.data.orEmpty())
+    }
+
+    /** 一条被小爱建议学到的地铁通勤路线。 */
+    class CommuteRoute(val start: String, val changes: List<String>, val end: String, val trips: Int)
+
+    /** 小爱建议说它学到了什么；reached=false 表示它没回应（未运行）。 */
+    data class Commute(
+        val reached: Boolean = false,
+        val learning: Boolean = false,
+        val trips: Int = 0,
+        val routes: List<CommuteRoute> = emptyList(),
+    )
+
+    /**
+     * 直接问小爱建议里的乘车码岛（通勤数据在它那儿，不在 SystemUI）。
+     * what 为 "learn"/"forget" 时先改再答，on 用于 "learn"。
+     */
+    suspend fun commute(context: Context, what: String = "commute", on: Boolean = true): Commute {
+        val i = Intent(ACTION_TRIP).setPackage(METRO_PKG)
+            .putExtra("do", what)
+            .putExtra("on", on)
+        val r = broadcast(context.applicationContext, i) ?: return Commute()
+        val b = r.extras
+        if (r.code != 1 || b == null || !b.getBoolean("loaded")) return Commute()
+        val starts = b.getStringArray("starts").orEmpty()
+        val changes = b.getStringArray("changes").orEmpty()
+        val ends = b.getStringArray("ends").orEmpty()
+        val counts = b.getIntArray("counts") ?: IntArray(0)
+        val routes = starts.indices.mapNotNull { k ->
+            CommuteRoute(
+                starts[k],
+                changes.getOrNull(k).orEmpty().split(',').filter { it.isNotEmpty() },
+                ends.getOrNull(k) ?: return@mapNotNull null,
+                counts.getOrElse(k) { 0 },
+            )
+        }
+        return Commute(true, b.getBoolean("learning"), b.getInt("trips"), routes)
+    }
 
     suspend fun applyHidePlayerBackground(context: Context, on: Boolean): Boolean {
         val command = intent("hideplayerbackground").putExtra("on", on)
@@ -1171,6 +1241,10 @@ object ModuleBridge {
             notificationCompactingAvailable = b.getBoolean("notificationcompactavailable", false),
             fingerprintSensor = b.getBoolean("fod", false),
             miniShortcuts = b.getFloatArray("minishortcuts")?.takeIf { it.size == 9 },
+            transit = b.getBoolean("transit", true),
+            pickup = b.getBoolean("pickup", true),
+            rulesDate = b.getString("rulesdate") ?: "",
+            rulesCount = b.getInt("rulescount", 0),
             geometry = Geometry(
                 screenW = b.getInt("sw", 0),
                 screenH = b.getInt("sh", 0),

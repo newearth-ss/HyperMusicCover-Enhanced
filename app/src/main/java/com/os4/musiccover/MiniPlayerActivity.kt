@@ -175,6 +175,11 @@ private fun MiniPlayerPage(blur: Boolean, refreshKey: Int, onBack: () -> Unit) {
                             checked = config.optBoolean(MiniPlayerConfig.STATUS_AT_DATE),
                             enabled = alive && config.optBoolean(MiniPlayerConfig.ENABLED),
                             onCheckedChange = { push(MiniPlayerConfig.STATUS_AT_DATE, it) })
+                        SwitchPreference(title = stringResource(R.string.mini_nav_keep_on),
+                            summary = stringResource(R.string.mini_nav_keep_on_summary),
+                            checked = config.optBoolean(MiniPlayerConfig.NAV_KEEP_ON),
+                            enabled = alive && config.optBoolean(MiniPlayerConfig.ENABLED),
+                            onCheckedChange = { push(MiniPlayerConfig.NAV_KEEP_ON, it) })
                     }
                     GlassPanel(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
                         SwitchPreference(title = stringResource(R.string.islands_background_blur),

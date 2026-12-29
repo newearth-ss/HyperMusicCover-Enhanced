@@ -29,7 +29,7 @@ import io.github.libxposed.api.XposedInterface;
  * carry on past: the call sites already sit inside try/catch blocks that log and give up, and a
  * silent null would turn a rename into a much stranger bug much later.
  */
-final class Xp {
+public final class Xp {
 
     private Xp() {
     }
@@ -37,12 +37,12 @@ final class Xp {
     /** Set once, from the module entry point, before any hook can run. */
     private static volatile XposedInterface sApi;
 
-    static void attach(XposedInterface api) {
+    public static void attach(XposedInterface api) {
         sApi = api;
         if (!sLevelAsked) readLevel(api);
     }
 
-    static XposedInterface api() {
+    public static XposedInterface api() {
         XposedInterface api = sApi;
         if (api == null) throw new IllegalStateException("Xposed framework not attached yet");
         return api;
@@ -83,7 +83,7 @@ final class Xp {
     }
 
     /** Whether 详细 is on: for a caller whose message costs something to build. */
-    static boolean verbose() {
+    public static boolean verbose() {
         return sLevel >= LogLevel.VERBOSE;
     }
 
@@ -91,7 +91,7 @@ final class Xp {
      * The framework's log, which is where LSPosed collects module output. Tagged per line the
      * way the old XposedBridge.log was, so `logcat | grep MCProbe` still works.
      */
-    static void log(String msg) {
+    public static void log(String msg) {
         write(Log.INFO, msg);
     }
 
@@ -100,13 +100,13 @@ final class Xp {
      * (persist.logd.limit), so a DEBUG line would be asked for and then dropped. The level is
      * decided here, not by logd.
      */
-    static void d(String msg) {
+    public static void d(String msg) {
         if (sLevel < LogLevel.VERBOSE) return;
         write(Log.INFO, msg);
     }
 
     /** Something that did not work: a hook, a lookup, a request. Always written. */
-    static void w(String msg) {
+    public static void w(String msg) {
         write(Log.WARN, msg);
     }
 
@@ -140,7 +140,7 @@ final class Xp {
     }
 
     /** The remembered lines containing `grep` (all of them for null), oldest first, at most `max`. */
-    static String tail(String grep, int max) {
+    public static String tail(String grep, int max) {
         java.util.ArrayList<String> hits = new java.util.ArrayList<>();
         synchronized (sTail) {
             for (String line : sTail) {
@@ -155,7 +155,7 @@ final class Xp {
 
     // ---------------------------------------------------------------- lookup
 
-    static Class<?> findClass(String name, ClassLoader loader) {
+    public static Class<?> findClass(String name, ClassLoader loader) {
         try {
             return Class.forName(name, false, loader);
         } catch (ClassNotFoundException e) {
@@ -163,7 +163,7 @@ final class Xp {
         }
     }
 
-    static Method findMethodExact(Class<?> cls, String name, Class<?>... params) {
+    public static Method findMethodExact(Class<?> cls, String name, Class<?>... params) {
         for (Class<?> c = cls; c != null; c = c.getSuperclass()) {
             try {
                 Method m = c.getDeclaredMethod(name, params);
@@ -182,7 +182,7 @@ final class Xp {
      * module hooks are obfuscated and their signatures move between OS versions, so hooking by
      * name and taking whatever is there has proven far more durable than naming the parameters.
      */
-    static List<XposedInterface.HookHandle> hookAll(Class<?> cls, String name,
+    public static List<XposedInterface.HookHandle> hookAll(Class<?> cls, String name,
                                                     XposedInterface.Hooker hooker) {
         // Declared methods only, no walk up the hierarchy - the same rule the classic
         // hookAllMethods followed, and here it is load-bearing: onAttachedToWindow and onDraw
@@ -209,7 +209,7 @@ final class Xp {
      * threw there, and the caller logged it and carried on - with the one hook that replaces
      * the wallpaper texture not installed, so the cover did nothing at all on that phone.
      */
-    static List<XposedInterface.HookHandle> hookAllLambdas(Class<?> cls, String name,
+    public static List<XposedInterface.HookHandle> hookAllLambdas(Class<?> cls, String name,
                                                            XposedInterface.Hooker hooker) {
         List<XposedInterface.HookHandle> handles = new ArrayList<>();
         String mangled = name + "$";
@@ -226,11 +226,11 @@ final class Xp {
         return handles;
     }
 
-    static XposedInterface.HookHandle hook(Executable target, XposedInterface.Hooker hooker) {
+    public static XposedInterface.HookHandle hook(Executable target, XposedInterface.Hooker hooker) {
         return api().hook(target).intercept(hooker);
     }
 
-    static List<XposedInterface.HookHandle> hookAllConstructors(Class<?> cls,
+    public static List<XposedInterface.HookHandle> hookAllConstructors(Class<?> cls,
                                                                 XposedInterface.Hooker hooker) {
         List<XposedInterface.HookHandle> handles = new ArrayList<>();
         for (Constructor<?> c : cls.getDeclaredConstructors()) {
@@ -269,7 +269,7 @@ final class Xp {
         throw new IllegalArgumentException("no field " + obj.getClass().getName() + "." + name);
     }
 
-    static Object getObjectField(Object obj, String name) {
+    public static Object getObjectField(Object obj, String name) {
         try {
             return field(obj, name).get(obj);
         } catch (IllegalAccessException e) {
@@ -277,7 +277,7 @@ final class Xp {
         }
     }
 
-    static void setObjectField(Object obj, String name, Object value) {
+    public static void setObjectField(Object obj, String name, Object value) {
         try {
             field(obj, name).set(obj, value);
         } catch (IllegalAccessException e) {
@@ -285,7 +285,7 @@ final class Xp {
         }
     }
 
-    static void setBooleanField(Object obj, String name, boolean value) {
+    public static void setBooleanField(Object obj, String name, boolean value) {
         try {
             field(obj, name).setBoolean(obj, value);
         } catch (IllegalAccessException e) {
@@ -300,7 +300,7 @@ final class Xp {
      * differ only in a numeric parameter type would be ambiguous here, but nothing this module
      * calls is: the OEM setters it drives take one argument of one type.
      */
-    static Object callMethod(Object obj, String name, Object... args) {
+    public static Object callMethod(Object obj, String name, Object... args) {
         Method m = findMethod(obj.getClass(), name, args);
         try {
             return m.invoke(obj, args);
@@ -414,5 +414,37 @@ final class Xp {
         if (primitive == float.class) return Float.class;
         if (primitive == double.class) return Double.class;
         return primitive;
+    }
+
+    // ---------------------------------------------------------------- active-intelligence compatibility
+
+    /** Reference API carries a hook id for hot-reload accounting; this build has no hot reload. */
+    public static XposedInterface.HookHandle hook(String id, Executable target,
+                                                  XposedInterface.Hooker hooker) {
+        return hook(target, hooker);
+    }
+
+    public static List<XposedInterface.HookHandle> hookAll(String id, Class<?> cls, String name,
+                                                            XposedInterface.Hooker hooker) {
+        return hookAll(cls, name, hooker);
+    }
+
+    public static List<XposedInterface.HookHandle> hookAllConstructors(String id, Class<?> cls,
+                                                                       XposedInterface.Hooker hooker) {
+        return hookAllConstructors(cls, hooker);
+    }
+
+    public static String slug(String name) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (Character.isUpperCase(c)) {
+                if (i > 0) sb.append('_');
+                sb.append(Character.toLowerCase(c));
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 }

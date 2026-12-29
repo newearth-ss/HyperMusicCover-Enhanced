@@ -39,7 +39,7 @@ import android.os.Process;
  * sends SystemUI. An anonymous broadcast carrying that token is the open registration's; one
  * without it is still adb's.
  */
-final class ProbeGuard {
+public final class ProbeGuard {
 
     private ProbeGuard() {
     }
@@ -48,14 +48,14 @@ final class ProbeGuard {
     private static final int SHELL_UID = 2000;
 
     /** The options every probe broadcast goes out with: the sender's identity, for the check. */
-    static Bundle options() {
+    public static Bundle options() {
         BroadcastOptions o = BroadcastOptions.makeBasic();
         o.setShareIdentityEnabled(true);
         return o.toBundle();
     }
 
     /** A probe broadcast, sent the way the receivers will take it. */
-    static void send(Context ctx, Intent intent) {
+    public static void send(Context ctx, Intent intent) {
         stamp(intent);
         ctx.sendBroadcast(intent, null, options());
     }
@@ -70,7 +70,7 @@ final class ProbeGuard {
     private static volatile boolean sMinted;
 
     /** SystemUI's half, once: the token it hands the wallpaper process and takes back from it. */
-    static synchronized void mint() {
+    public static synchronized void mint() {
         if (sMinted) return;
         byte[] b = new byte[16];
         new java.security.SecureRandom().nextBytes(b);
@@ -95,7 +95,7 @@ final class ProbeGuard {
     }
 
     /** A receiver that knows which of its two registrations it came in through, and whom it trusts. */
-    abstract static class Receiver extends BroadcastReceiver {
+    public abstract static class Receiver extends BroadcastReceiver {
         private boolean viaDump;
         private String[] trusted = new String[0];
         private String tag = "";
@@ -105,7 +105,7 @@ final class ProbeGuard {
      * Registers two receivers from [make] for [filter]. [trusted] are the packages whose
      * broadcasts are answered; [tag] prefixes the log line for a broadcast that is not.
      */
-    static void register(Context ctx, IntentFilter filter, String tag,
+    public static void register(Context ctx, IntentFilter filter, String tag,
                          java.util.function.Supplier<? extends Receiver> make, String... trusted) {
         Receiver open = make.get();
         open.trusted = trusted;
@@ -123,7 +123,7 @@ final class ProbeGuard {
      * Packages trusted by name alone get only the op they send: any app can take a name that is
      * not installed. The rear launcher hosts HyperRear's card.
      */
-    static boolean allowedOp(String sender, String op) {
+    public static boolean allowedOp(String sender, String op) {
         if (ExtensionSpectrum.REAR_HOST.equals(sender) || ExtensionSpectrum.PKG.equals(sender)) {
             return "extspectrum".equals(op);
         }
@@ -138,7 +138,7 @@ final class ProbeGuard {
      * onReceive; a refused broadcast is left exactly as it arrived, so an ordered one comes back
      * unanswered. An admitted one has the token taken out, so no log line from its extras has it.
      */
-    static boolean admit(Receiver r, Intent i) {
+    public static boolean admit(Receiver r, Intent i) {
         boolean ok = check(r, i);
         // Only from a broadcast already let through: the wallpaper process learns SystemUI's
         // token from what SystemUI sends it, not from whoever claims to have one.

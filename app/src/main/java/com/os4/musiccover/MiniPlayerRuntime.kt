@@ -1937,6 +1937,17 @@ object MiniPlayerRuntime {
     @JvmStatic fun stackContentTop(): Float =
         live().firstNotNullOfOrNull { it.stackContentTop().takeUnless(Float::isNaN) } ?: Float.NaN
 
+    /** Rows as drawn now, for anything that must keep off them frame for frame. */
+    @JvmStatic fun stackDrawnTop(): Float =
+        live().map { it.stackDrawnTop() }.filterNot(Float::isNaN).minOrNull() ?: Float.NaN
+
+    /** A notification row by its key (ImmersiveHost/AmapTransitScene follow it). */
+    @JvmStatic fun rowOf(key: String): View? = live().firstNotNullOfOrNull { it.rowOf(key) }
+
+    /** A navigation page keeps the lock screen lit when asked. */
+    @JvmStatic fun navKeepOn(context: Context): Boolean =
+        runCatching { JSONObject(configJson(context)).optBoolean(MiniPlayerConfig.NAV_KEEP_ON) }.getOrDefault(false)
+
     /**
      * Whether any notification row on the lock screen can be seen: false only when the stack was
      * measured and every row in it is hidden (the media card behind its pill, folded rows, rows
@@ -6236,6 +6247,7 @@ private class MiniPlayerController(
 
     private var contentTopAt = 0L
     private var contentTop = Float.NaN
+    private var contentDrawnTop = Float.NaN
     /** Whether the last stackContentTop found a row that shows, rather than only hidden ones. */
     internal var contentRows = true
         private set
@@ -6259,8 +6271,10 @@ private class MiniPlayerController(
         if (now - contentTopAt < 6L) return contentTop
         contentTopAt = now
         val stack = notificationStack()
+        contentDrawnTop = Float.NaN
         contentTop = if (stack == null || !stack.isAttachedToWindow) Float.NaN else {
             var top = Float.POSITIVE_INFINITY
+            var drawnTop = Float.POSITIVE_INFINITY
             var from: View? = null
             var skipped = 0
             // A row that can be seen, for NotifPresence. The media card counts for the clock's
@@ -6337,7 +6351,10 @@ private class MiniPlayerController(
                 if (!(name.contains("MediaHeader") && pillShowsMusic && morph == null)) shown = true
                 if (!name.contains("MediaHeader")) shownOther = true
                 if (t < top) { top = t; from = c }
+                val d = c.top + c.translationY
+                if (d < drawnTop) drawnTop = d
             }
+            contentDrawnTop = if (drawnTop == Float.POSITIVE_INFINITY) Float.NaN else stackY + drawnTop
             if (seen != null) {
                 contentDiagnosticAt = now
                 contentTopFrom = (from?.let(::shortName) ?: "-") + " skip=$skipped" +
@@ -6353,6 +6370,9 @@ private class MiniPlayerController(
         }
         return contentTop
     }
+
+    /** Rows where they are drawn now, for the countdown disc (StackHost.stackDrawnTop). */
+    fun stackDrawnTop(): Float = if (stackContentTop().isNaN()) Float.NaN else contentDrawnTop
 
     /** The spread on its way out or back in (not waiting, not open); null otherwise. */
     private fun spreadMoving(): Spread? =
@@ -10516,6 +10536,9 @@ private class MiniPlayerController(
 
     /** A notification's row in the stack, by its key. */
     private fun rowFor(key: String): View? = findRow(key)?.first
+
+    /** A row by key, for ImmersiveHost/AmapTransitScene (the scene keeps the row it came from). */
+    fun rowOf(key: String): View? = rowFor(key)
 
     /** [notificationStack], for MiniPlayerRuntime.stackForProbe. */
     fun stackForProbe(): ViewGroup? = notificationStack()

@@ -288,6 +288,8 @@
     <string name="mini_style_hyperos">HyperOS</string>
     <string name="mini_widen">Capsule extends when no shortcut</string>
     <string name="mini_widen_summary">Extend the capsule to two shortcuts when there are no shortcuts</string>
+    <string name="mini_nav_keep_on">Keep the screen on while navigating</string>
+    <string name="mini_nav_keep_on_summary">Shows the AMap navigation or transit page</string>
     <string name="mini_status_at_date">Status next to the date</string>
     <string name="mini_status_at_date_summary">Shows Do Not Disturb and charging status next to the date</string>
     <string name="lyrics_tab_effects">Effects</string>
@@ -810,4 +812,27 @@
     <string name="setup_autostart_grant">Turn on Autostart</string>
     <string name="setup_autostart_ok">Autostart is on</string>
     <string name="setup_autostart_summary">So replies and updates arrive while the app is closed</string>
-</resources>
+    <string name="features_transit_title">Proactive intelligence</string>
+    <string name="features_transit_summary">Proactive, thoughtful service~</string>
+    <string name="transit_enabled">Subway trips on the island</string>
+    <string name="commute_title">Subway commute</string>
+    <string name="commute_learn">Learn commutes</string>
+    <string name="commute_learn_summary">Kept on this phone, deleted after 30 days</string>
+    <string name="commute_unreached">Commute records are not available right now. Check back later</string>
+    <string name="commute_route_direct">Direct · %1$d trips</string>
+    <string name="commute_route_via">Change at %1$s · %2$d trips</string>
+    <string name="commute_forget">Forget commutes</string>
+    <string name="commute_forget_summary">%1$d trips kept</string>
+    <string name="commute_forget_confirm">Forget the commutes?</string>
+    <string name="commute_forget_confirm_summary">All %1$d trips it has learned are deleted; they are learned again only by riding</string>
+    <string name="commute_forget_do">Forget</string>
+    <string name="demo_transit_island_title">The super island when unlocked</string>
+    <string name="demo_transit_ride_title">Stop by stop</string>
+    <string name="demo_transit_alert_title">Transfers and arrival</string>
+    <string name="pickup_title">Pickup code</string>
+    <string name="pickup_cloud_refresh">Refresh pickup cloud rules</string>
+    <string name="pickup_cloud_date">Updated %1$s · %2$d mini programs</string>
+    <string name="pickup_cloud_never">Not synced yet</string>
+    <string name="pickup_cloud_syncing">Syncing…</string>
+    <string name="pickup_enabled">Pickup code on the island</string>
+    <string name="feature_pickup_code">Pickup code island</string></resources>

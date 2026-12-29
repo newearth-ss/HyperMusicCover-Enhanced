@@ -276,6 +276,8 @@
     <string name="lyrics_groups_summary">结束太快的歌词会与其他歌词合并，停留更久、更容易跟读，最多四行。</string>
     <string name="lyrics_close_without_lyrics">歌词不可用时关闭封面</string>
     <string name="lyrics_close_without_lyrics_summary">没有歌词的歌曲，点按封面时，若已启用「锁屏胶囊」，会全部收进胶囊。</string>
+    <string name="mini_nav_keep_on">导航时屏幕常亮</string>
+    <string name="mini_nav_keep_on_summary">显示高德导航或公交页面时</string>
     <string name="mini_status_at_date">状态显示在日期后面</string>
     <string name="mini_status_at_date_summary">勿扰、充电显示在日期后，避免被胶囊遮挡</string>
     <string name="settings_debug">调试</string>
@@ -817,4 +819,27 @@
     <string name="setup_autostart_grant">开启自启动</string>
     <string name="setup_autostart_ok">已开启自启动</string>
     <string name="setup_autostart_summary">应用关闭时也能收到回复和更新</string>
-</resources>
+    <string name="features_transit_title">主动智能</string>
+    <string name="features_transit_summary">为您提供主动、贴心的智能服务~</string>
+    <string name="transit_enabled">地铁行程上岛</string>
+    <string name="commute_title">地铁通勤</string>
+    <string name="commute_learn">学习通勤路线</string>
+    <string name="commute_learn_summary">存在本机，30天后自动删除</string>
+    <string name="commute_unreached">暂时读不到通勤记录，稍后再进来看看</string>
+    <string name="commute_route_direct">直达 · %1$d 次</string>
+    <string name="commute_route_via">%1$s 换乘 · %2$d 次</string>
+    <string name="commute_forget">清除通勤记录</string>
+    <string name="commute_forget_summary">已记下 %1$d 趟</string>
+    <string name="commute_forget_confirm">清除通勤记录？</string>
+    <string name="commute_forget_confirm_summary">已学的 %1$d 趟会一起删掉，要重新坐过才会再学回来</string>
+    <string name="commute_forget_do">清除</string>
+    <string name="demo_transit_island_title">解锁后的超级岛</string>
+    <string name="demo_transit_ride_title">逐站提醒</string>
+    <string name="demo_transit_alert_title">换乘与到站</string>
+    <string name="pickup_title">取餐码</string>
+    <string name="pickup_cloud_refresh">刷新取餐码云端规则</string>
+    <string name="pickup_cloud_date">更新于 %1$s · %2$d 个小程序</string>
+    <string name="pickup_cloud_never">尚未同步</string>
+    <string name="pickup_cloud_syncing">正在同步…</string>
+    <string name="pickup_enabled">取餐码上岛</string>
+    <string name="feature_pickup_code">取餐码上岛</string></resources>

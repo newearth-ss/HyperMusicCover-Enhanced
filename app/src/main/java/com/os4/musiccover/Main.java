@@ -160,7 +160,7 @@ public class Main extends XposedModule {
     static volatile Bitmap sCoverBlurBitmap;
     static volatile boolean sVideoCoverBlurred;
 
-    static volatile View sContainer;
+    public static volatile View sContainer;
     private static volatile Class<?> sContainerCls;
     /**
      * The enum KeyguardClockContainer.notifStateChange takes as its third argument, read off
@@ -366,10 +366,10 @@ public class Main extends XposedModule {
     /** SystemUI restarts on its own (observed, with no crash recorded), which used to drop the
      *  hidden flag and bring the old wallpaper's subject back over the album cover. Cover mode
      *  is a property of the phone, not of this process, so it has to outlive the process. */
-    static Context sAppCtx;
+    public static Context sAppCtx;
 
     /** SystemUI's own context, for the helpers that live outside this file. */
-    static Context appContext() {
+    public static Context appContext() {
         return sAppCtx;
     }
     private static final String STATE_FILE = "mc_cover_state";
@@ -983,7 +983,7 @@ public class Main extends XposedModule {
      * w0*t alone, so its 95% time is exactly proportional to the response, and so is the T that
      * matches it. 0.18 gives 175ms, 0.60 gives 584.
      */
-    static long fadeMsFor(float response) {
+    public static long fadeMsFor(float response) {
         return Math.round(EASE_COVER_FADE_MS * response / EASE_COVER[1]);
     }
 
@@ -1022,6 +1022,7 @@ public class Main extends XposedModule {
                 UnlockIsland.leave();
                 main().post(kickLyrics);
                 main().postDelayed(kickLyrics, 160L);
+                main().post(com.os4.musiccover.immersive.ImmersiveHost::onLockScreenLeaving);
                 return chain.proceed();
             });
             LockLyrics.armed("+" + tag);
@@ -1131,6 +1132,37 @@ public class Main extends XposedModule {
             AppleLyrics.handle(param.getDefaultClassLoader());
             return;
         }
+        // 高德: the active-intelligence lock screen map. Hooks its AJX immerse module and
+        // registers the probe in its main process only (see AmapImmerse).
+        if ("com.autonavi.minimap".equals(pkg)) {
+            installModuleUpdateReceiver();
+            try {
+                com.os4.musiccover.transit.AmapImmerse.handle(param.getDefaultClassLoader());
+            } catch (Throwable t) {
+                Xp.w(TAG + "active intelligence: amap failed: " + t);
+            }
+            return;
+        }
+        // 小爱建议: learns the subway commute and shows the ride code island.
+        if ("com.miui.personalassistant".equals(pkg)) {
+            installModuleUpdateReceiver();
+            try {
+                com.os4.musiccover.transit.MetroCodeIsland.INSTANCE.install(param.getDefaultClassLoader());
+            } catch (Throwable t) {
+                Xp.w(TAG + "active intelligence: metro failed: " + t);
+            }
+            return;
+        }
+        // The rear screen shows the 取餐码 and the 高德 transit card.
+        if ("com.xiaomi.subscreencenter".equals(pkg)) {
+            installModuleUpdateReceiver();
+            try {
+                com.os4.musiccover.pickup.RearScreen.handle(param.getDefaultClassLoader());
+            } catch (Throwable t) {
+                Xp.w(TAG + "active intelligence: rear failed: " + t);
+            }
+            return;
+        }
         if (!"com.android.systemui".equals(pkg)) return;
         installModuleUpdateReceiver();
 
@@ -1158,6 +1190,34 @@ public class Main extends XposedModule {
         SubScreenRebind.INSTANCE.install(cl);
         // "Has notifications" as the clock faces are told it, less the rows nobody can see.
         NotifPresence.install(cl);
+
+        // Active intelligence: 高德 bus/subway island and the 取餐码 island. Each installs on
+        // its own terms so a missing OEM class costs only that feature.
+        try {
+            com.os4.musiccover.transit.AmapFocus.install(cl);
+        } catch (Throwable t) {
+            Xp.w(TAG + "active intelligence: amap focus failed: " + t);
+        }
+        try {
+            com.os4.musiccover.transit.RideCodeExit.INSTANCE.install(cl);
+        } catch (Throwable t) {
+            Xp.w(TAG + "active intelligence: ride code exit failed: " + t);
+        }
+        try {
+            com.os4.musiccover.pickup.PickupCodeIsland.INSTANCE.install(cl);
+        } catch (Throwable t) {
+            Xp.w(TAG + "active intelligence: pickup island failed: " + t);
+        }
+        try {
+            com.os4.musiccover.transit.AmapTransitScene.INSTANCE.bindSettings();
+        } catch (Throwable t) {
+            Xp.w(TAG + "active intelligence: transit setting not bound: " + t);
+        }
+        try {
+            com.os4.musiccover.pickup.PickupCodeIsland.INSTANCE.bindSettings();
+        } catch (Throwable t) {
+            Xp.w(TAG + "active intelligence: pickup setting not bound: " + t);
+        }
 
         try {
             sContainerCls = Xp.findClass(CLS_CONTAINER, cl);
@@ -1237,6 +1297,7 @@ public class Main extends XposedModule {
                 forgetClockRoots();
                 forgetGlyphBox();
                 ClockCollapse.onAttached();
+                com.os4.musiccover.immersive.ImmersiveHost.onContainerAttached();
                 // A rebuilt keyguard has a new foreground layer, and a restored cover mode came
                 // on before there was any keyguard to put the lyrics in. Posted: adding a view
                 // from inside the tree's own attach dispatch is not something to rely on.
@@ -2131,6 +2192,64 @@ public class Main extends XposedModule {
      * Kept alongside the app's receiver rather than replacing it: the app's works on phones
      * whose dialler does deliver, and on those this one simply never fires.
      */
+    /**
+     * 取餐码 cloud rules: "do"=fetch pulls the rule list on a thread of its own and answers
+     * through the ordered broadcast; any other "do" describes what is held now.
+     */
+    private static boolean cloudFetch(ProbeGuard.Receiver r, Context c, Intent i) {
+        String doIt = i.getStringExtra("do");
+        if (!"fetch".equals(doIt)) {
+            r.setResultData(com.os4.musiccover.pickup.PickupCloud.INSTANCE.describe());
+            return false;
+        }
+        final BroadcastReceiver.PendingResult receipt = r.goAsync();
+        Gen.thread("mc-pickup-cloud", () -> {
+            boolean ok = false;
+            String said = "";
+            try {
+                com.os4.musiccover.pickup.PickupCloud.Fetched f =
+                        com.os4.musiccover.pickup.PickupCloud.INSTANCE.fetch(c);
+                ok = f.getOk();
+                said = f.getSaid();
+            } catch (Throwable t) {
+                said = String.valueOf(t);
+                Xp.w(TAG + "pickup cloud fetch failed: " + t);
+            }
+            android.os.Bundle outcome = new android.os.Bundle();
+            outcome.putBoolean("ok", ok);
+            receipt.setResultExtras(outcome);
+            receipt.setResultData(said);
+            receipt.setResultCode(OP_ACK);
+            receipt.finish();
+        });
+        return true;
+    }
+
+    /**
+     * Applies the active-intelligence settings carried by an op: "transitcfg" with "on" for
+     * 高德's bus/subway island, "pickup" with "on" for the 取餐码 island and "card" for its half.
+     * The bound effect runs first (that is the install inside SystemUI), then the value is kept
+     * in the state file.
+     */
+    private static void applyActiveSettings(Context c, Intent i, String op) {
+        boolean changed = false;
+        if ("transitcfg".equals(op) && i.hasExtra("on")) {
+            Settings.TRANSIT.apply(c, i.getBooleanExtra("on", true));
+            changed = true;
+        }
+        if ("pickup".equals(op)) {
+            if (i.hasExtra("on")) {
+                Settings.PICKUP.apply(c, i.getBooleanExtra("on", true));
+                changed = true;
+            }
+            if (i.hasExtra("card")) {
+                Settings.PICKUP_CARD.apply(c, i.getBooleanExtra("card", true));
+                changed = true;
+            }
+        }
+        if (changed) saveState();
+    }
+
     private static void registerSecretCode(Context ctx) {
         try {
             IntentFilter f = new IntentFilter();
@@ -2305,6 +2424,11 @@ public class Main extends XposedModule {
                     // Also a measurement: the first doze after a SystemUI start needs it.
                     + "\ncoverpose=" + ClockCollapse.coverRestPose()
                     + "\ncompactpose=" + ClockCollapse.compactRestPose()
+                    // Active intelligence: the two switches and the pickup card half.
+                    + "\ntransit=" + (Settings.TRANSIT.on() ? "1" : "0")
+                    + "\npickup=" + (Settings.PICKUP.on() ? "1" : "0")
+                    + "\npickupcard=" + (Settings.PICKUP_CARD.on() ? "1" : "0")
+                    + "\nspring=" + Settings.SPRING.get()
                     + "\n").getBytes());
             af.finishWrite(f);
         } catch (Throwable t) {
@@ -2517,6 +2641,10 @@ public class Main extends XposedModule {
                         }
                         else if ("coverpose".equals(k)) ClockCollapse.restoreCoverRestPose(v);
                         else if ("compactpose".equals(k)) ClockCollapse.restoreCompactRestPose(v);
+                        else if ("transit".equals(k)) Settings.TRANSIT.apply(sAppCtx, "1".equals(v));
+                        else if ("pickup".equals(k)) Settings.PICKUP.apply(sAppCtx, "1".equals(v));
+                        else if ("pickupcard".equals(k)) Settings.PICKUP_CARD.apply(sAppCtx, "1".equals(v));
+                        else if ("spring".equals(k)) Settings.SPRING.set(Float.parseFloat(v));
                     } catch (Throwable t) {
                         Xp.log(TAG + "setting unreadable, keeping the default: "
                                 + k + "=" + v + " (" + t + ")");
@@ -2555,6 +2683,18 @@ public class Main extends XposedModule {
         RearScreen.INSTANCE.start(ctx);
         // Before the first send: the wallpaper process answers with it (ProbeGuard).
         ProbeGuard.mint();
+        // Active intelligence: the pickup cloud rules and the pickup island come up first,
+        // then the immersive pages, once the receiver below exists.
+        try {
+            com.os4.musiccover.pickup.PickupCloud.INSTANCE.load(ctx);
+        } catch (Throwable t) {
+            Xp.w(TAG + "active intelligence: pickup cloud load failed: " + t);
+        }
+        try {
+            com.os4.musiccover.pickup.PickupCodeIsland.INSTANCE.wake(ctx);
+        } catch (Throwable t) {
+            Xp.w(TAG + "active intelligence: pickup wake failed: " + t);
+        }
 
         class Probe extends ProbeGuard.Receiver {
             @Override
@@ -2571,6 +2711,51 @@ public class Main extends XposedModule {
                 try {
                     if ("info".equals(op)) {
                         dumpInfo();
+                    } else if ("cloud".equals(op)) {
+                        async = cloudFetch(this, c, i);
+                    } else if ("pickup".equals(op)) {
+                        // 取餐码: --ez on true|false and --ez card from the app; --es do read for one
+                        // read now; --es do vdtest/vdoff for the hidden display experiment.
+                        applyActiveSettings(c, i, "pickup");
+                        String doIt = i.getStringExtra("do");
+                        if ("read".equals(doIt)) com.os4.musiccover.pickup.PickupCodeIsland.INSTANCE.readNow();
+                        if ("vdtest".equals(doIt)) {
+                            int task = i.getIntExtra("task",
+                                    com.os4.musiccover.pickup.PickupCodeIsland.INSTANCE.trackedTask());
+                            if (task < 0) setResultData("no task: open the order page first");
+                            else setResultData(com.os4.musiccover.pickup.PickupPark.INSTANCE.experiment(
+                                    task, i.getIntExtra("min", 5), 0));
+                        } else if ("vdoff".equals(doIt)) {
+                            com.os4.musiccover.pickup.PickupPark.INSTANCE.releaseAllFrom("the probe said so");
+                            setResultData(com.os4.musiccover.pickup.PickupPark.INSTANCE.describe());
+                        } else {
+                            setResultData(com.os4.musiccover.pickup.PickupCodeIsland.INSTANCE.describe()
+                                    + " | " + com.os4.musiccover.pickup.PickupPark.INSTANCE.describe());
+                        }
+                    } else if ("transitcfg".equals(op)) {
+                        if (i.hasExtra("on")) {
+                            applyActiveSettings(c, i, "transitcfg");
+                        } else {
+                            // 高德 asking as it starts (AmapImmerse), and told what it is.
+                            com.os4.musiccover.transit.AmapTransitScene.INSTANCE.tellAmap(c);
+                        }
+                    } else if ("transit".equals(op)) {
+                        setResultData(com.os4.musiccover.transit.AmapTransitScene.INSTANCE.command(
+                                i.getStringExtra("json"), i.getStringExtra("do"),
+                                i.getBooleanExtra("demo", false)));
+                    } else if ("immersive".equals(op) || "navmap".equals(op)) {
+                        // The immersive pages: --es id <scene> --es do state|open|close|arm|disarm.
+                        // navmap is 高德's old spelling (start/stop), kept for a 高德 build that
+                        // still sends it.
+                        String what = i.getStringExtra("do");
+                        String id = i.getStringExtra("id");
+                        if ("navmap".equals(op)) {
+                            id = com.os4.musiccover.transit.AmapNavScene.ID;
+                            if ("start".equals(what)) what = "arm";
+                            else if ("stop".equals(what)) what = "disarm";
+                        }
+                        setResultData(LockHold.describe() + "\n"
+                                + com.os4.musiccover.immersive.ImmersiveHost.command(id, what));
                     } else if ("lyricexport".equals(op)) {
                         setResultData(LockLyrics.exportLrc());
                     } else if ("clockcontrast".equals(op)) {
@@ -3705,6 +3890,15 @@ public class Main extends XposedModule {
                         // could not be measured - that is exactly when the slider it disables
                         // would otherwise look like it was doing something.
                         out.putBoolean("clockglass", clockHasGlass());
+                        // Active intelligence: the two switches and the pickup cloud rules.
+                        out.putBoolean("transit", Settings.TRANSIT.on());
+                        out.putBoolean("pickup", Settings.PICKUP.on());
+                        out.putBoolean("pickupcard", Settings.PICKUP_CARD.on());
+                        out.putString("rulesdate",
+                                com.os4.musiccover.pickup.PickupCloud.INSTANCE.stamp(
+                                        com.os4.musiccover.pickup.PickupCloud.INSTANCE.getUpdatedAt()));
+                        out.putInt("rulescount",
+                                com.os4.musiccover.pickup.PickupCloud.INSTANCE.count());
                         // Every op is acknowledged below; this tells the app it can rely on that,
                         // where a build from before it could only be sent to and hoped for.
                         out.putBoolean("acks", true);
@@ -3827,7 +4021,14 @@ public class Main extends XposedModule {
         // The app and the wallpaper process (its hello and first-frame signals).
         ProbeGuard.register(ctx, new IntentFilter(ACTION), TAG, Probe::new,
                 BuildConfig.APPLICATION_ID, "com.miui.miwallpaper",
-                ExtensionSpectrum.PKG, ExtensionSpectrum.REAR_HOST);
+                ExtensionSpectrum.PKG, ExtensionSpectrum.REAR_HOST,
+                com.os4.musiccover.transit.AmapNavScene.PKG);
+        // Active intelligence: the immersive pages and 高德's setting, after the receiver exists.
+        try {
+            com.os4.musiccover.immersive.ImmersiveHost.onStart(ctx);
+        } catch (Throwable t) {
+            Xp.w(TAG + "active intelligence: immersive start failed: " + t);
+        }
         registerSecretCode(ctx);
         Xp.log(TAG + "receiver registered for " + ACTION);
         // (registerSecretCode is defined below; see the comment there for why the dialled code
@@ -3840,6 +4041,13 @@ public class Main extends XposedModule {
             Xp.w(TAG + "hello to the wallpaper process failed: " + t);
         }
         loadState();
+        // Active intelligence: tell 高德 whether its transit page is wanted, now that the
+        // switch has been read back from the state file.
+        try {
+            com.os4.musiccover.transit.AmapTransitScene.INSTANCE.tellAmap(ctx);
+        } catch (Throwable t) {
+            Xp.w(TAG + "active intelligence: tell amap failed: " + t);
+        }
         // Again at startup, not only when the switch is touched: the flag the always-on display
         // reads is written by this process, and a phone that was rebooted with the switch on has
         // nothing in it otherwise.
@@ -3883,6 +4091,7 @@ public class Main extends XposedModule {
                     applyGlassBrightness();
                 } else if (Intent.ACTION_SCREEN_OFF.equals(a)) {
                     sScreenOn = false;
+                    com.os4.musiccover.immersive.ImmersiveHost.onScreenOff();
                     main().post(CornerCamera::reset);
                     sAodGrey = Float.NaN;
                     // Held into a doze, the screen wake lock would pull the phone back out of it.
@@ -3897,6 +4106,7 @@ public class Main extends XposedModule {
                     UnlockIsland.leave();
                     CoverMorphLayer.cancel();
                     CoverCardLayer.hideNow();
+                    com.os4.musiccover.immersive.ImmersiveHost.onUnlocked();
                 }
                 else CoverCardLayer.refresh();
                 if (Intent.ACTION_SCREEN_OFF.equals(a)) CoverMorphLayer.cancel();
@@ -3945,7 +4155,7 @@ public class Main extends XposedModule {
     private static volatile boolean sScreenOn = true;
 
     /** The cached reading, for LockLyrics' per-frame questions. */
-    static boolean screenOnCached() {
+    public static boolean screenOnCached() {
         return sScreenOn;
     }
 
@@ -5364,7 +5574,7 @@ public class Main extends XposedModule {
      * @param fresh measure this frame, past the trust window - what the cover clock's pre-draw
      *              wants, since it maps whatever is about to be drawn
      */
-    static RectF glyphBox(boolean fresh) {
+    public static RectF glyphBox(boolean fresh) {
         long now = android.os.SystemClock.uptimeMillis();
         RectF cached = sGlyphCache;
         if (!fresh && !sProbeLive && cached != null && now - sGlyphAt < GLYPH_TTL_MS) {
@@ -5535,7 +5745,7 @@ public class Main extends XposedModule {
      * last and clears its caches when it changes: a date that alternated between two
      * candidates on consecutive frames would re-adopt the offset every frame.
      */
-    static View visibleDate() {
+    public static View visibleDate() {
         View last = sDateView;
         if (usableDate(last)) return last;
         for (String id : DATE_IDS) {
@@ -7491,7 +7701,7 @@ public class Main extends XposedModule {
         return sWork;
     }
 
-    static Handler main() {
+    public static Handler main() {
         if (sMain == null) sMain = new Handler(Looper.getMainLooper());
         return sMain;
     }
@@ -7598,6 +7808,7 @@ public class Main extends XposedModule {
         // goes with it; both are LockHold's.
         if (!coverOnTapResting() && !compactClock)
             LockHold.take(LockHold.Owner.COVER, animate, "cover");
+        com.os4.musiccover.immersive.ImmersiveHost.coverEntering();
         CanvasHostBridge.sceneChanged();
         // The reading may predate this cover - the card can come up on art that was pushed
         // before the user ever locked the phone - and the OEM will not re-colour on its own.
@@ -7647,6 +7858,7 @@ public class Main extends XposedModule {
         // (LockHold); with one, only the card is the cover's to hand back, and it goes now -
         // there is no exit for its thumbnail to ride.
         LockHold.give(LockHold.Owner.COVER, animate);
+        com.os4.musiccover.immersive.ImmersiveHost.coverLeft();
         if (LockHold.clockHeld()) {
             sCardP = 0f;
             applyMediaCard();
@@ -10104,7 +10316,7 @@ public class Main extends XposedModule {
      * The keyguard is actually in front. The clock container is the test - only the keyguard
      * shows it - and it is what keeps the shade's copy of this same card view out of all this.
      */
-    static boolean onKeyguardNow() {
+    public static boolean onKeyguardNow() {
         View c = sContainer;
         return c != null && c.isShown();
     }
@@ -10159,7 +10371,7 @@ public class Main extends XposedModule {
      * of the alphas from the container down to it. A build where it cannot be found reads 1
      * until the container hides, which is what bouncerShown() gave.
      */
-    static float bouncerLevel() {
+    public static float bouncerLevel() {
         if (!bouncerShown()) {
             sSecurityView = null;
             sBouncerSince = 0L;
@@ -11419,7 +11631,7 @@ public class Main extends XposedModule {
      * pulling the shade down handed us the card at its position in the panel, up in the corner,
      * and the preview then drew the lock screen's card up there too.
      */
-    private static boolean keyguardShowing() {
+    public static boolean keyguardShowing() {
         refreshSysReads();
         return sSysLocked;
     }
@@ -11458,7 +11670,7 @@ public class Main extends XposedModule {
         return keyguardShowing();
     }
 
-    static boolean coverModeOn() {
+    public static boolean coverModeOn() {
         return sCoverMode;
     }
 
@@ -11466,8 +11678,23 @@ public class Main extends XposedModule {
      * Whether the clock is ours to keep small. Everything that decides "is the clock held" across
      * a sleep and a wake asks this; who holds it is LockHold's.
      */
-    static boolean clockHeld() {
+    public static boolean clockHeld() {
         return LockHold.clockHeld();
+    }
+
+    /**
+     * An immersive page went up behind the lock screen, or came down (ImmersiveHost). It takes
+     * the lock screen the way the cover does.
+     */
+    public static void onImmersive(boolean on) {
+        boolean visible = screenOn() && onKeyguardNow();
+        if (on) LockHold.take(LockHold.Owner.IMMERSIVE, visible, "immersive");
+        else LockHold.give(LockHold.Owner.IMMERSIVE, visible);
+    }
+
+    /** Whether the shade window is showing the lock screen - lit or dozing. */
+    public static boolean immersiveOnLockScreen() {
+        return keyguardShowing() && onKeyguardNow();
     }
 
     /**
@@ -12015,7 +12242,7 @@ public class Main extends XposedModule {
         }
     }
 
-    static boolean screenOn() {
+    public static boolean screenOn() {
         refreshSysReads();
         return sSysInteractive;
     }
@@ -12146,7 +12373,7 @@ public class Main extends XposedModule {
      * Asked once per sleep, from ClockCollapse.keepInAod(), so the reflection is not on any
      * per-frame path.
      */
-    static boolean fullAodOn() {
+    public static boolean fullAodOn() {
         View c = sContainer;
         if (c != null) {
             try {

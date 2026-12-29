@@ -11,6 +11,9 @@ import android.os.Handler
 import android.os.Looper
 import android.service.notification.StatusBarNotification
 import android.view.View
+import com.os4.musiccover.immersive.CountdownScene
+import com.os4.musiccover.immersive.ImmersiveHost
+import com.os4.musiccover.immersive.ImmersiveScene
 import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -172,6 +175,85 @@ internal object LockIslands {
     /** Put back in the stack by a tap: an island no more until the lock screen goes. */
     private val released = HashSet<String>()
 
+    /** The island tapped open that has an immersive page behind it (ImmersiveHost.sceneFor). */
+    private var sceneKey: String? = null
+    private var scene: ImmersiveScene? = null
+
+    /** The open page\x27s notification: its row is in the stack while the page is up. */
+    fun openSceneKey(): String? = sceneKey
+
+    private fun sceneOf(key: String): ImmersiveScene? =
+        noteFor(key)?.let { runCatching { ImmersiveHost.sceneFor(it.pkg, it.focus, key) }.getOrNull() }
+
+    /** What a clear of [released] leaves: the open page\x27s island, and every focus island opened as its card. */
+    private fun clearReleased() {
+        val keep = sceneKey
+        released.retainAll { it == keep || lastRead[it]?.focus == true }
+        if (keep != null) released.add(keep)
+    }
+
+    /** When each removed notification went, for [dropRemoved]; and when each was last posted. */
+    private val removedAt = HashMap<String, Long>()
+    private val postedAt = HashMap<String, Long>()
+
+    private fun dropRemoved(key: String) {
+        val now = android.os.SystemClock.uptimeMillis()
+        removedAt[key] = now
+        Gen.postDelayed({
+            val gone = removedAt[key] == now && (postedAt[key] ?: 0L) < now
+            if (gone) removedAt -= key
+            if (gone && key != sceneKey && released.remove(key)) invalidate("released $key removed")
+            postedAt.keys.retainAll { it in released }
+        }, SCENE_GONE_MS)
+    }
+
+    private var sceneMissingSince = 0L
+
+    private fun checkSceneNote(all: List<Note>) {
+        val key = sceneKey ?: return
+        if (all.any { it.key == key }) {
+            sceneMissingSince = 0L
+            return
+        }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (sceneMissingSince == 0L) {
+            sceneMissingSince = now
+            Gen.postDelayed({ invalidate("scene note check") }, SCENE_GONE_MS + 100L)
+            return
+        }
+        if (now - sceneMissingSince < SCENE_GONE_MS) return
+        sceneMissingSince = 0L
+        val closed = scene ?: return
+        Xp.log("MCIsland: ${closed.id()}s notification is gone; closing its page")
+        sceneKey = null
+        scene = null
+        released.remove(key)
+        runCatching { ImmersiveHost.close(closed) }
+    }
+
+    private const val SCENE_GONE_MS = 2000L
+
+    /** The stack island opened over a page: the page goes and the lock screen is the plain one with the list on it. */
+    fun closeSceneForList(): String? {
+        val key = sceneKey ?: return null
+        val closed = scene
+        sceneKey = null
+        scene = null
+        sceneMissingSince = 0L
+        closed?.let { runCatching { ImmersiveHost.close(it) } }
+        NumState.trace("page ${closed?.id()} closed for the list")
+        return key
+    }
+
+    /** The page\x27s scene is no longer ready: its island is an island again. */
+    fun forgetScene(which: ImmersiveScene) {
+        if (scene !== which) return
+        val key = sceneKey
+        sceneKey = null
+        scene = null
+        if (key != null && released.remove(key)) invalidate("${which.id()} over")
+    }
+
     /**
      * Every notification that is not a focus one is one island, [STACK_KEY] (2026-09-25, the
      * user's rule: QQ and WeChat made an island of every message). These are its notifications,
@@ -311,6 +393,30 @@ internal object LockIslands {
                 result
             }
         }.onFailure { Xp.w("MCIsland: run end unavailable: $it") }
+        runCatching {
+            val collection = Xp.findClass("com.android.systemui.statusbar.notification.collection." +
+                "NotifCollection", classLoader)
+            Xp.hookAll(collection, "onNotificationRemoved") { chain ->
+                val result = chain.proceed()
+                (chain.args.firstOrNull() as? StatusBarNotification)?.key?.let { key ->
+                    runCatching { CountdownScene.INSTANCE.onRemoved(key) }
+                    Gen.post { if (key in released) dropRemoved(key) }
+                }
+                result
+            }
+        }.onFailure { Xp.w("MCIsland: removals unavailable: $it") }
+        runCatching {
+            val collection = Xp.findClass("com.android.systemui.statusbar.notification.collection." +
+                "NotifCollection", classLoader)
+            Xp.hookAll(collection, "postNotification") { chain ->
+                val result = chain.proceed()
+                (chain.args.firstOrNull { it is StatusBarNotification } as? StatusBarNotification)?.key?.let { key ->
+                    val at = android.os.SystemClock.uptimeMillis()
+                    Gen.post { if (key in released) postedAt[key] = at }
+                }
+                result
+            }
+        }.onFailure { Xp.w("MCIsland: postings unavailable: $it") }
         NumState.install(classLoader)
         NumState.addListener { folded ->
             if (!nativeStack) return@addListener
@@ -447,6 +553,16 @@ internal object LockIslands {
             return
         }
         if (released.add(key)) invalidate("island $key released")
+        if (key.startsWith("mc:app:")) return
+        val opened = sceneOf(key)
+        if (opened != null && key != sceneKey) {
+            scene?.let { runCatching { ImmersiveHost.close(it) } }
+            sceneKey = key
+            scene = opened
+            sceneMissingSince = 0L
+            runCatching { ImmersiveHost.open(opened) }
+                .onFailure { Xp.log("MCIsland: ${opened.id()} not opened: $it") }
+        }
     } finally { android.os.Trace.endSection() } }
 
     /** A notification put back in the stack comes back into the row: collapsed into it. */
@@ -463,6 +579,12 @@ internal object LockIslands {
             return
         }
         if (released.remove(key)) invalidate("island $key recaptured")
+        if (key == sceneKey) {
+            val closed = scene
+            sceneKey = null
+            scene = null
+            closed?.let { runCatching { ImmersiveHost.close(it) } }
+        }
     } finally { android.os.Trace.endSection() } }
 
     /**
@@ -561,7 +683,7 @@ internal object LockIslands {
             applyNotificationDefault = true
             endArrival("unlocked")
             // Unlocked: what a tap put back is an island again on the next lock screen.
-            released.clear()
+            clearReleased()
             if (!nativeStack) stackOut = false
             // Unlocking, the keyguard is "not locked" from the first frame of its fade-out,
             // while the row is still drawn on it: letting the islands go then put every one
@@ -831,6 +953,8 @@ internal object LockIslands {
         val now = System.currentTimeMillis()
         arrived.values.removeAll { now - it > ARRIVAL_FRESH_MS }
         if (lockedRun) postsArmed = true
+        if (lockedRun) checkSceneNote(all)
+        if (lockedRun) runCatching { CountdownScene.INSTANCE.onNotes(all) }
         lockedRun = false
         // A group shows as its children; its summary only when it has none here.
         val grouped = all.filter { !it.summary && it.group != null }.mapNotNull { it.group }.toSet()

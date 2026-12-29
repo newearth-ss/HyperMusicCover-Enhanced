@@ -13,7 +13,7 @@ import android.graphics.Bitmap;
  * either process, which is what lets SystemUI hand over the small source instead of the
  * composed picture - see CoverPush.pushArtToWallpaper().
  */
-final class CoverCompose {
+public final class CoverCompose {
 
     private CoverCompose() {
     }
@@ -26,7 +26,7 @@ final class CoverCompose {
     private static final int HEADER_INTS = 8;
 
     /** What a hand-over file holds: the source and everything the composition depends on. */
-    static final class Source {
+    public static final class Source {
         final Bitmap src;
         final int w, h;
         final float bias;
@@ -51,7 +51,7 @@ final class CoverCompose {
      * are bytes to move for nothing - a player that publishes 3000x3000 would otherwise be a
      * 36MB hand-over. SystemUI composes from this same bitmap, so both sides get the same pixels.
      */
-    static Bitmap prepareSource(Bitmap art, int screenW) {
+    public static Bitmap prepareSource(Bitmap art, int screenW) {
         Bitmap b = art;
         if (b.getWidth() > screenW && screenW > 0) {
             int nh = Math.max(1, Math.round(b.getHeight() * (screenW / (float) b.getWidth())));
@@ -70,7 +70,7 @@ final class CoverCompose {
      * opened the previous file keeps reading that file's inode to the end; one that opens after
      * the rename gets the whole new one. Never half of each.
      */
-    static void writeSource(java.io.File dest, Bitmap src, int w, int h, float bias, int fullBlur)
+    public static void writeSource(java.io.File dest, Bitmap src, int w, int h, float bias, int fullBlur)
             throws java.io.IOException {
         int n = src.getByteCount();
         java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocateDirect(HEADER_INTS * 4 + 4 + n);
@@ -96,11 +96,11 @@ final class CoverCompose {
     }
 
     /** The source a hand-over file holds, or null if it is not one this build wrote. */
-    static Source readSource(java.io.File f) throws java.io.IOException {
+    public static Source readSource(java.io.File f) throws java.io.IOException {
         return readSource(f, false);
     }
 
-    static Source readSource(java.io.File f, boolean video) throws java.io.IOException {
+    public static Source readSource(java.io.File f, boolean video) throws java.io.IOException {
         java.io.FileInputStream in = new java.io.FileInputStream(f);
         try {
             java.nio.channels.FileChannel ch = in.getChannel();
@@ -162,7 +162,7 @@ final class CoverCompose {
      * centred, 1 flush with the bottom. Centred is what the media card covers, so the default
      * sits above that.
      */
-    static Bitmap composeWallpaper(Bitmap src, int w, int h, float bias, int fullBlur) {
+    public static Bitmap composeWallpaper(Bitmap src, int w, int h, float bias, int fullBlur) {
         Bitmap out = composedBackdrop(src, w, h, bias, fullBlur);
         android.graphics.Canvas cv = new android.graphics.Canvas(out);
         android.graphics.Paint p = new android.graphics.Paint(
@@ -182,12 +182,12 @@ final class CoverCompose {
     }
 
     /** The width the backdrop is blurred at: 50% is the original 48, each 25 points halves or doubles it. */
-    static int blurWidth(int pct) {
+    public static int blurWidth(int pct) {
         return Math.round(48f * (float) Math.pow(2, (50 - Math.max(0, Math.min(100, pct))) / 25f));
     }
 
     /** What composeWallpaper() lays under its sharp band. */
-    static Bitmap composedBackdrop(Bitmap src, int w, int h, float bias, int fullBlur) {
+    public static Bitmap composedBackdrop(Bitmap src, int w, int h, float bias, int fullBlur) {
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         android.graphics.Canvas cv = new android.graphics.Canvas(out);
         Bitmap blurred = blur(mirroredBackground(src, w, h, bias), blurWidth(fullBlur), 4, 3);
@@ -198,12 +198,12 @@ final class CoverCompose {
     }
 
     /** ExtensionSpectrum runs in another process without the blur setting. */
-    static Bitmap cardBackground(Bitmap src, int w, int h) {
+    public static Bitmap cardBackground(Bitmap src, int w, int h) {
         return cardBackground(src, w, h, 50);
     }
 
     /** Card mode fills the screen with one cropped cover and artwork-derived color regions. */
-    static Bitmap cardBackground(Bitmap src, int w, int h, int fullBlur) {
+    public static Bitmap cardBackground(Bitmap src, int w, int h, int fullBlur) {
         Bitmap small = cardBackdrop(src, w, h, fullBlur);
         try {
             Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
@@ -321,7 +321,7 @@ final class CoverCompose {
      * rounding does. The mask rects are on a bitmap whose edges are 0 and bandH - both whole
      * pixels - so there is no fractional bound left for anything to disagree about.
      */
-    static Bitmap feathered(Bitmap src, int w, int bandH, int feather) {
+    public static Bitmap feathered(Bitmap src, int w, int bandH, int feather) {
         Bitmap band = Bitmap.createBitmap(w, bandH, Bitmap.Config.ARGB_8888);
         android.graphics.Canvas bc = new android.graphics.Canvas(band);
         bc.drawBitmap(src, null, new android.graphics.RectF(0, 0, w, bandH),
@@ -345,7 +345,7 @@ final class CoverCompose {
      * only its colour is left and darkened so white text reads over any of it. Saturation goes up
      * a little first, because darkening alone turns a bright cover grey.
      */
-    static Bitmap frosted(Bitmap src) {
+    public static Bitmap frosted(Bitmap src) {
         return frosted(src, src.getWidth(), src.getHeight());
     }
 
@@ -354,7 +354,7 @@ final class CoverCompose {
     }
 
     /** The same blur without the lyric darkening, for the compact player over cover colours. */
-    static Bitmap soft(Bitmap src) {
+    public static Bitmap soft(Bitmap src) {
         return blurredOf(blur(src, 36, 3, 3), src, src.getWidth(), src.getHeight(), false);
     }
 
@@ -372,7 +372,7 @@ final class CoverCompose {
      * same artwork in the same place and vanishes at 36 pixels either way, and the 8% darkening
      * over the backdrop, which is applied here so the two paths agree.
      */
-    static Bitmap frostedFor(Bitmap src, int w, int h, float bias, boolean cardMode) {
+    public static Bitmap frostedFor(Bitmap src, int w, int h, float bias, boolean cardMode) {
         if (cardMode) {
             Bitmap backdrop = cardBackdrop(src, w, h, 50);
             try {
@@ -431,7 +431,7 @@ final class CoverCompose {
      * halving is a box average), run a real separable box blur at the small size where it costs
      * almost nothing, then double back up, so nothing is ever interpolated across a big jump.
      */
-    static Bitmap blur(Bitmap src, int smallW, int radius, int passes) {
+    public static Bitmap blur(Bitmap src, int smallW, int radius, int passes) {
         Bitmap cur = src;
         while (cur.getWidth() / 2 > smallW) {
             Bitmap next = Bitmap.createScaledBitmap(cur,

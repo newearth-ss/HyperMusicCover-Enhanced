@@ -270,6 +270,8 @@
     <string name="mini_style_hyperos">HyperOS · một viên nang lớn và một viên nang nhỏ bên cạnh</string>
     <string name="mini_widen">Mở rộng khi tắt lối tắt</string>
     <string name="mini_widen_summary">Lấp phần trống khi tắt lối tắt đèn pin hoặc camera.</string>
+    <string name="mini_nav_keep_on">Giữ sáng màn hình khi điều hướng</string>
+    <string name="mini_nav_keep_on_summary">Khi hiển thị trang điều hướng hoặc xe buýt của AMap</string>
     <string name="mini_status_at_date">Trạng thái cạnh ngày</string>
     <string name="mini_status_at_date_summary">Hiện trạng thái Không làm phiền và sạc pin cạnh ngày, tách khỏi viên nang.</string>
     <string name="settings_debug">Gỡ lỗi</string>
@@ -809,4 +811,27 @@
     <string name="setup_autostart_grant">Bật Tự khởi chạy</string>
     <string name="setup_autostart_ok">Đã bật Tự khởi chạy</string>
     <string name="setup_autostart_summary">Để nhận trả lời và cập nhật khi ứng dụng đã đóng</string>
-</resources>
+    <string name="features_transit_title">Trí tuệ chủ động</string>
+    <string name="features_transit_summary">Dịch vụ thông minh, chu đáo và chủ động~</string>
+    <string name="transit_enabled">Chuyến tàu điện trên đảo</string>
+    <string name="commute_title">Đi làm bằng tàu điện</string>
+    <string name="commute_learn">Học tuyến đi làm</string>
+    <string name="commute_learn_summary">Lưu trên máy, tự xóa sau 30 ngày</string>
+    <string name="commute_unreached">Chưa đọc được lịch sử đi lại, hãy quay lại sau</string>
+    <string name="commute_route_direct">Đi thẳng · %1$d lần</string>
+    <string name="commute_route_via">Đổi tuyến tại %1$s · %2$d lần</string>
+    <string name="commute_forget">Xóa lịch sử đi làm</string>
+    <string name="commute_forget_summary">Đã ghi nhận %1$d chuyến</string>
+    <string name="commute_forget_confirm">Xóa lịch sử đi làm?</string>
+    <string name="commute_forget_confirm_summary">Toàn bộ %1$d chuyến đã học sẽ bị xóa, phải đi lại mới học lại được</string>
+    <string name="commute_forget_do">Xóa</string>
+    <string name="demo_transit_island_title">Đảo siêu tiện ích khi mở khóa</string>
+    <string name="demo_transit_ride_title">Nhắc từng trạm</string>
+    <string name="demo_transit_alert_title">Đổi tuyến và đến trạm</string>
+    <string name="pickup_title">Mã lấy hàng</string>
+    <string name="pickup_cloud_refresh">Làm mới quy tắc mã lấy hàng</string>
+    <string name="pickup_cloud_date">Cập nhật %1$s · %2$d ứng dụng nhỏ</string>
+    <string name="pickup_cloud_never">Chưa đồng bộ</string>
+    <string name="pickup_cloud_syncing">Đang đồng bộ…</string>
+    <string name="pickup_enabled">Mã lấy hàng trên đảo</string>
+    <string name="feature_pickup_code">Mã lấy hàng trên đảo</string></resources>

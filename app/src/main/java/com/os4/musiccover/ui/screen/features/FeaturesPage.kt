@@ -188,6 +188,14 @@ private fun FeatureList(
                 }
                 GlassPanel(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
                     ArrowPreference(
+                        title = stringResource(R.string.features_transit_title),
+                        startAction = { FeatureIcon(R.drawable.ic_features_transit) },
+                        summary = stringResource(R.string.features_transit_summary),
+                        onClick = { onOpen(com.os4.musiccover.TransitActivity::class.java) },
+                    )
+                }
+                GlassPanel(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+                    ArrowPreference(
                         title = stringResource(R.string.flip_title),
                         startAction = { FeatureIcon(R.drawable.ic_features_flip, enabled = flip) },
                         summary = stringResource(if (flip) R.string.flip_summary else R.string.flip_unsupported),

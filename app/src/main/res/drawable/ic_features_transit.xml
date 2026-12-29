@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn for this app in the HyperOS Settings icon style: its squircle, a white glyph. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp"
+    android:height="28dp"
+    android:viewportWidth="28"
+    android:viewportHeight="28">
+    <path
+        android:fillColor="#ff2f8f8f"
+        android:pathData="M-0.001,11.952C-0.001,7.768 -0.001,5.677 0.813,4.079C1.529,2.673 2.672,1.53 4.078,0.814C5.676,0 7.767,0 11.951,0H16.047C20.231,0 22.322,0 23.92,0.814C25.326,1.53 26.469,2.673 27.185,4.079C27.999,5.677 27.999,7.768 27.999,11.952V16.048C27.999,20.232 27.999,22.323 27.185,23.921C26.469,25.327 25.326,26.47 23.92,27.186C22.322,28 20.231,28 16.047,28H11.951C7.767,28 5.676,28 4.078,27.186C2.672,26.47 1.529,25.327 0.813,23.921C-0.001,22.323 -0.001,20.232 -0.001,16.048V11.952Z" />
+    <!-- Material Design Icons' train (Apache-2.0): a subway car on rails. -->
+    <!-- The train's own ink box is x 4..22, y 2..21 inside the 24x24 icon box, so the
+         offsets below centre that ink (not the icon box) on the 28x28 squircle:
+         x 3.86 + 0.78*13 = 14, y 5.03 + 0.78*11.5 = 14. -->
+    <group
+        android:scaleX="0.78"
+        android:scaleY="0.78"
+        android:translateX="3.86"
+        android:translateY="5.03">
+        <path
+            android:fillColor="#ffffffff"
+            android:pathData="M12,2c-4,0 -8,0.5 -8,4v9.5C4,17.43 5.57,19 7.5,19L6,20.5v0.5h2.23l2,-2L14,19c0,0 2,0 2,0l2,2h2v-0.5L18.5,19c1.93,0 3.5,-1.57 3.5,-3.5V6c0,-3.5 -3.5,-4 -8,-4zM7.5,17c-0.83,0 -1.5,-0.67 -1.5,-1.5S6.67,14 7.5,14s1.5,0.67 1.5,1.5S8.33,17 7.5,17zM11,10H6V6h5v4zM13,10V6h5v4h-5zM16.5,17c-0.83,0 -1.5,-0.67 -1.5,-1.5s0.67,-1.5 1.5,-1.5 1.5,0.67 1.5,1.5 -0.67,1.5 -1.5,1.5z" />
+    </group>
+</vector>

@@ -21,18 +21,20 @@ import java.util.EnumSet;
  * the question is whether the clock's flight is the COVER's, which {@link #exitingFor} answers -
  * "the clock is moving" does not say whose it is any more.
  */
-final class LockHold {
+public final class LockHold {
 
     private LockHold() {
     }
 
     private static final String TAG = Main.TAG;
 
-    enum Owner {
+    public enum Owner {
         /** The album cover. Its entry fades the card on the clock's spring. */
         COVER(true),
         /** Canvas keeps the native-size clock at the top while its player stays expanded. */
-        CANVAS(false);
+        CANVAS(false),
+        /** The active-intelligence lock-screen pages (transit / countdown / alert). */
+        IMMERSIVE(false);
 
         /**
          * Taking the lock screen re-runs the clock's entry even when another owner already has
@@ -51,14 +53,14 @@ final class LockHold {
     private static Owner sExitOwner;
 
     /** Some owner has the lock screen: the clock stays small across sleeps, wakes and screen-ons. */
-    static boolean clockHeld() {
+    public static boolean clockHeld() {
         return !sOwners.isEmpty();
     }
 
-    static boolean heldBy(Owner owner) { return sOwners.contains(owner); }
+    public static boolean heldBy(Owner owner) { return sOwners.contains(owner); }
 
     /** The clock is still flying home from [o] giving the lock screen back. */
-    static boolean exitingFor(Owner o) {
+    public static boolean exitingFor(Owner o) {
         return sExitOwner == o && ClockCollapse.phase() != ClockCollapse.Phase.OFF;
     }
 
@@ -69,7 +71,7 @@ final class LockHold {
      * @param animate spring rather than cut (ClockCollapse.enter decides the doze case itself)
      * @param src     which route took it, for the clock's entry log
      */
-    static void take(Owner o, boolean animate, String src) {
+    public static void take(Owner o, boolean animate, String src) {
         boolean first = sOwners.isEmpty();
         sOwners.add(o);
         Main.setDepthHidden(true);
@@ -84,7 +86,7 @@ final class LockHold {
      * [o] gives the lock screen back. The clock and the cut-out go back only when no owner is
      * left; another one keeps them as they are.
      */
-    static void give(Owner o, boolean animate) {
+    public static void give(Owner o, boolean animate) {
         if (!sOwners.remove(o)) return;
         Xp.log(TAG + "lock screen given back by " + o + " (owners " + sOwners + ")");
         if (!sOwners.isEmpty()) return;
@@ -94,16 +96,16 @@ final class LockHold {
     }
 
     /** Whether the cut-out may come back: no owner is keeping it hidden. */
-    static boolean depthFree() {
+    public static boolean depthFree() {
         return sOwners.isEmpty();
     }
 
     /** ClockCollapse let go of the clock: nothing is flying for anyone. */
-    static void clockReleased() {
+    public static void clockReleased() {
         sExitOwner = null;
     }
 
-    static String describe() {
+    public static String describe() {
         return "hold owners=" + sOwners + " exit=" + sExitOwner;
     }
 }

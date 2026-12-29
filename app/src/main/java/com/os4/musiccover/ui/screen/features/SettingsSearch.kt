@@ -43,6 +43,7 @@ import com.os4.musiccover.MediaCardActivity
 import com.os4.musiccover.MiniPlayerActivity
 import com.os4.musiccover.R
 import com.os4.musiccover.TabletActivity
+import com.os4.musiccover.TransitActivity
 import com.os4.musiccover.TweaksActivity
 import com.os4.musiccover.ui.component.GlassPanel
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -89,6 +90,9 @@ private val PAGES = listOf(
             R.string.lyrics_keep_on, R.string.lyrics_close_without_lyrics)),
     SearchPage(ExtrasActivity::class.java, 2, listOf(R.string.extras_section, R.string.lyrics_tab_effects),
         listOf(R.string.hyper_gradient, R.string.lyrics_depth_blur, R.string.lyrics_groups, R.string.lyrics_hdr)),
+    SearchPage(TransitActivity::class.java, 0, listOf(R.string.features_transit_title),
+        listOf(R.string.transit_enabled, R.string.commute_title, R.string.pickup_enabled,
+            R.string.features_transit_summary)),
     SearchPage(FlipActivity::class.java, 0, listOf(R.string.flip_title),
         listOf(R.string.flip_hinge_art, R.string.flip_face_left, R.string.flip_vol_ring, R.string.flip_prog_ring,
             R.string.flip_lyric_size, R.string.flip_rear, R.string.flip_rear_alone, R.string.flip_rear_auto,

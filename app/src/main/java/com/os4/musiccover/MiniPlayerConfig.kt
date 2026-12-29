@@ -40,6 +40,9 @@ object MiniPlayerConfig {
     /** Move lasting lock screen status beside the date while islands are enabled. */
     const val STATUS_AT_DATE = "statusAtDate"
 
+    /** A navigation page keeps the lock screen lit (ImmersiveHost). */
+    const val NAV_KEEP_ON = "navKeepOn"
+
     /**
      * The row's look: [STYLE_COLOROS], ColorOS 16/17's capsule - one island at a time, swiped
      * between with a liquid switch (ColorOsPill) - or [STYLE_HYPEROS], the super island's big
@@ -112,6 +115,7 @@ object MiniPlayerConfig {
         ART_RADIUS to 12f,
         ADAPTIVE_WIDTH to false,
         STATUS_AT_DATE to true,
+        NAV_KEEP_ON to false,
         PILL_STYLE to STYLE_COLOROS,
         LIST_WITHOUT_PLAYER to false,
         NOTE_TEXT_SCROLL to true,

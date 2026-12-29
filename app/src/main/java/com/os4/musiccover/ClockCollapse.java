@@ -38,13 +38,13 @@ import android.view.ViewTreeObserver;
  *     AOD    cover mode is on but the screen is asleep: the OEM's clock as it is, watched, so the
  *            wake can start from exactly what the AOD was showing
  */
-final class ClockCollapse {
+public final class ClockCollapse {
     private ClockCollapse() {
     }
 
     private static final String TAG = Main.TAG;
 
-    enum Phase { OFF, ENTER, ON, EXIT, AOD }
+    public enum Phase { OFF, ENTER, ON, EXIT, AOD }
 
     private static volatile Phase sPhase = Phase.OFF;
     private static boolean sPoseDrawn;
@@ -258,7 +258,7 @@ final class ClockCollapse {
      *
      * NaN wherever the ink bottom is: nothing measured, nothing to sit under.
      */
-    static float contentBottomOnScreen() {
+    public static float contentBottomOnScreen() {
         float ink = inkBottomOnScreen();
         if (Float.isNaN(ink)) return Float.NaN;
         float bottom = ink;
@@ -282,7 +282,7 @@ final class ClockCollapse {
      * a doze or a swipe the zooms move the clock off its pose - which is what whoever has to sit
      * against the clock needs to know. See also contentBottomFor.
      */
-    static float contentBottomDrawn() {
+    public static float contentBottomDrawn() {
         View g = firstTarget();
         RectF box = Main.glyphBox(true);
         if (g == null || box == null || box.height() <= 0f) return Float.NaN;
@@ -318,6 +318,25 @@ final class ClockCollapse {
     }
 
     /**
+     * contentBottomOnScreen(), counting only the signature bars that are showing.
+     */
+    public static float contentBottomShown() {
+        float ink = inkBottomOnScreen();
+        if (Float.isNaN(ink)) return Float.NaN;
+        float bottom = ink;
+        Live m = LIVE;
+        for (int i = 0; i < m.sigN; i++) {
+            Sig s = m.sig[i];
+            if (s.v == null || !s.v.isShown() || s.v.getAlpha() <= 0.01f) continue;
+            float b = ink + s.gap + s.v.getHeight();
+            if (b > bottom) bottom = b;
+        }
+        float cb = sCompBottom;
+        if (!Float.isNaN(cb) && cb > bottom) bottom = cb;
+        return bottom;
+    }
+
+    /**
      * contentBottomOnScreen(), as it is drawn, taken into v's own unzoomed frame: v's screen
      * origin plus the drawn distance over the scale v is drawn at. Subtract v's screen origin and
      * it is in v's coordinates.
@@ -329,7 +348,7 @@ final class ClockCollapse {
      * clock's ANCESTORS, which are the OEM's and already this frame's, rather than read off the
      * clock's own transform, which this frame's pre-draw may not have written yet.
      */
-    static float contentBottomFor(View v) {
+    public static float contentBottomFor(View v) {
         float pose = contentBottomOnScreen();
         if (Float.isNaN(pose)) return Float.NaN;
         View g = firstTarget();
@@ -340,7 +359,7 @@ final class ClockCollapse {
     }
 
     /** A drawn screen y taken into v's unzoomed frame; see contentBottomFor. */
-    static float unzoomY(View v, float screenY) {
+    public static float unzoomY(View v, float screenY) {
         if (v == null || Float.isNaN(screenY)) return screenY;
         float k = chainScaleY(v);
         if (k <= 0f) return screenY;
@@ -391,7 +410,7 @@ final class ClockCollapse {
         return !bounds.isEmpty();
     }
 
-    static Phase phase() {
+    public static Phase phase() {
         return sPhase;
     }
 
@@ -901,7 +920,7 @@ final class ClockCollapse {
     }
 
     /** The keyguard was rebuilt: new views, same phase. */
-    static void onAttached() {
+    public static void onAttached() {
         observeClockGeometry();
         if (sPhase == Phase.OFF) return;
         install();
