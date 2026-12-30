@@ -12046,7 +12046,9 @@ public class Main extends XposedModule {
             applyMediaCard();
             return;
         }
-        LockLyrics.setPlayerChosen(showing && coverMorphCardMode());
+        // Held on the thumbnail, hiding the lyrics leaves the player alone on the
+        // lock screen whatever the cover style - as it does for the square cover.
+        LockLyrics.setPlayerChosen(showing);
         onTwoFingerTap(!fromPlayer && !showing);
         applyMediaCard();
     }
