@@ -1,0 +1,141 @@
+name: Release
+
+# Fork releases are named vX.Y.Z-fork.N (for example v1.2.0-fork.1): X.Y.Z is the upstream
+# release they are based on, N counts the fork builds on top of it. Only those tags trigger a
+# release, so upstream tags pushed to the fork for reference never start a build. Can also be
+# started by hand (Actions -> Release -> Run workflow); the tag is created at the commit the run
+# starts from. Assets are published to GitHub Releases only; the app's in-app updater is untouched.
+on:
+  push:
+    tags:
+      - 'v*-fork.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Fork release tag, e.g. v1.2.0-fork.1'
+        required: true
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Check out requested tag
+        if: inputs.tag != ''
+        env:
+          TAG_INPUT: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          # Existing tag: build exactly that commit. A new tag is created later on the
+          # commit this run started from.
+          if git rev-parse -q --verify "refs/tags/$TAG_INPUT" >/dev/null; then
+            git checkout --detach --force "refs/tags/$TAG_INPUT"
+          fi
+
+      - name: Resolve version from tag
+        id: ver
+        env:
+          TAG_INPUT: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="${TAG_INPUT:-$GITHUB_REF_NAME}"
+          if [[ ! "$tag" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)-fork\.([0-9]+)$ ]]; then
+            echo "::error::Unsupported tag '$tag' (expected vX.Y.Z-fork.N)"
+            exit 1
+          fi
+          major="${BASH_REMATCH[1]}"
+          minor="${BASH_REMATCH[2]}"
+          patch="${BASH_REMATCH[3]}"
+          fork="${BASH_REMATCH[4]}"
+          for n in "$major" "$minor" "$patch" "$fork"; do
+            if [[ "$n" =~ ^0[0-9]+$ ]]; then
+              echo "::error::No leading zeros in tag '$tag'"
+              exit 1
+            fi
+          done
+          if (( minor >= 100 || patch >= 100 )); then
+            echo "::error::Minor and patch must be below 100 in tag '$tag'"
+            exit 1
+          fi
+          if (( fork < 1 || fork > 999 )); then
+            echo "::error::Fork revision must be 1..999 in tag '$tag'"
+            exit 1
+          fi
+          base="${major}.${minor}.${patch}"
+          # Same packing as the app's updater: (major*10000 + minor*100 + patch) * 1000 + fork.
+          code=$(( (major * 10000 + minor * 100 + patch) * 1000 + fork ))
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "name=$base" >> "$GITHUB_OUTPUT"
+          echo "suffix=-fork.${fork}" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      # Optional: only a key that matches the one users install with can update an existing
+      # install. Without the secret the build still succeeds, signed with the debug key.
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${SIGNING_KEY_ALIAS:-}" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "SIGNING_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::SIGNING_KEYSTORE_BASE64 / SIGNING_KEY_ALIAS not set; signing with the debug key."
+          fi
+
+      - name: Build release APK
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:assembleRelease \
+            "-PmcVersionName=${{ steps.ver.outputs.name }}" \
+            "-PmcVersionSuffix=${{ steps.ver.outputs.suffix }}" \
+            "-PmcVersionCode=${{ steps.ver.outputs.code }}"
+          mkdir -p dist
+          # Asset name the in-app updater looks for (PackageMigrationPolicy.assetName).
+          cp app/build/outputs/apk/release/app-release.apk "dist/HMCEnhanced-${{ steps.ver.outputs.tag }}.apk"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "dist/HMCEnhanced-$TAG.apk" --clobber
+          else
+            notes=()
+            if [ "$(git cat-file -t "$TAG" 2>/dev/null || true)" = "tag" ]; then
+              notes+=(--notes-from-tag)
+            else
+              notes+=(--generate-notes)
+            fi
+            target=()
+            if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+              target=(--target "$GITHUB_SHA")
+            fi
+            gh release create "$TAG" "dist/HMCEnhanced-$TAG.apk" \
+              --title "$TAG" "${notes[@]}" "${target[@]}"
+          fi
