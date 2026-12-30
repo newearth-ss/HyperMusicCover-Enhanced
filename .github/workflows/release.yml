@@ -86,6 +86,7 @@ jobs:
           echo "name=$base" >> "$GITHUB_OUTPUT"
           echo "suffix=-fork.${fork}" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "fork=$fork" >> "$GITHUB_OUTPUT"
 
       # Optional: only a key that matches the one users install with can update an existing
       # install. Without the secret the build still succeeds, signed with the debug key.
@@ -117,6 +118,36 @@ jobs:
           # Asset name the in-app updater looks for (PackageMigrationPolicy.assetName).
           cp app/build/outputs/apk/release/app-release.apk "dist/HMCEnhanced-${{ steps.ver.outputs.tag }}.apk"
 
+      - name: Build release notes
+        id: notes
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          set -euo pipefail
+          base="v${{ steps.ver.outputs.name }}"
+          # Compare against the upstream base release, not the previous fork release, so the
+          # notes list every fork change on top of that upstream version. Only commit titles
+          # are listed; png/webp/apk/jar/so/bin/lock are excluded because the big merge commit
+          # would otherwise drown the notes in asset names.
+          if git rev-parse -q --verify "refs/tags/$base" >/dev/null; then
+            range="$base..$TAG"
+          else
+            range="$TAG"
+          fi
+          {
+            echo "## Changes since $base"
+            echo
+            git log --no-merges --format='- %s (%h)' "$range" -- \
+              . ':(exclude).github/workflows/release.yml' ':(exclude)docs/images/downloads.svg' \
+              ':(exclude)*.png' ':(exclude)*.webp' ':(exclude)*.apk' ':(exclude)*.jar' \
+              ':(exclude)*.so' ':(exclude)*.bin' ':(exclude)*.lock'
+            echo
+            echo "Version: $TAG"
+            echo "Full comparison: https://github.com/${{ github.repository }}/compare/$base...$TAG"
+          } > release-notes.md
+          cat release-notes.md
+          echo "file=release-notes.md" >> "$GITHUB_OUTPUT"
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -125,17 +156,12 @@ jobs:
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "dist/HMCEnhanced-$TAG.apk" --clobber
+            gh release edit "$TAG" --notes-file "${{ steps.notes.outputs.file }}"
           else
-            notes=()
-            if [ "$(git cat-file -t "$TAG" 2>/dev/null || true)" = "tag" ]; then
-              notes+=(--notes-from-tag)
-            else
-              notes+=(--generate-notes)
-            fi
             target=()
             if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
               target=(--target "$GITHUB_SHA")
             fi
             gh release create "$TAG" "dist/HMCEnhanced-$TAG.apk" \
-              --title "$TAG" "${notes[@]}" "${target[@]}"
+              --title "$TAG" --notes-file "${{ steps.notes.outputs.file }}" "${target[@]}"
           fi
