@@ -1156,24 +1156,48 @@ object MiniPlayerRuntime {
      * The card was swiped down out of the cover or the lyrics. The next swipe up on the pill
      * goes back there rather than to the plain card - which of the two is the entry's own
      * question (LockLyrics.willAttachOnEntry keeps a two-finger dismissal), so it lands where
-     * the swipe down left from. Forgotten on unlocking and with the session.
+     * the swipe down left from. Cleared by a real scene entry and a session change; unlocking
+     * to the desktop and locking again keeps it, because the pill is the same one.
      */
     @Volatile private var restoreScene = false
 
     /** The scene left was the player alone: pulled back up, it is that page again, not the cover. */
     @Volatile private var restorePlayer = false
 
+    /**
+     * The plain media card was pulled down into the pill, with no cover or lyrics behind it.
+     * The next pull up goes back to that plain card rather than opening the cover.
+     */
+    @Volatile private var restorePlain = false
+
     @JvmStatic fun rememberScene() {
         restoreScene = true
         restorePlayer = LockLyrics.playerChosen()
+        restorePlain = false
+    }
+
+    /** The plain card going down: only where the lock screen has no scene standing behind it. */
+    @JvmStatic fun rememberPlain() {
+        if (Main.coverModeOn() || CanvasHostBridge.hasBackgroundScene()) return
+        // What the lock screen shows right now is the plain card: a scene flag left over from an
+        // earlier round (the cover re-entered by its artwork, or another island opened and closed)
+        // must not win over the page the user is actually leaving.
+        restoreScene = false
+        restorePlayer = false
+        restorePlain = true
     }
 
     @JvmStatic fun forgetRestoreScene() {
         restoreScene = false
         restorePlayer = false
+        restorePlain = false
     }
 
     internal fun restoreScenePending(): Boolean = restoreScene
+
+    internal fun takeRestorePlain(): Boolean = restorePlain.also {
+        restorePlain = false
+    }
 
     internal fun takeRestoreScene(): Boolean = (restoreScene && Main.sLockCover).also {
         if (it && restorePlayer) LockLyrics.setPlayerChosen(true)
@@ -1379,6 +1403,11 @@ object MiniPlayerRuntime {
                     } else if (!cancelled && !sideways && restoreScene
                         && (-dy > DRAG_THRESHOLD_DP * d || -vy > fling)) {
                         if (takeRestoreScene()) Main.miniPlayerEnterCover()
+                    } else if (!cancelled && !sideways && (-dy > DRAG_THRESHOLD_DP * d || -vy > fling)
+                        && takeRestorePlain()) {
+                        // The plain card the pill came down from, with no morph to pull: it
+                        // comes back out as that card again, not the cover.
+                        Main.miniPlayerSession()?.sessionToken?.let(MiniPlayerRuntime::selectNative)
                     }
                     target.springNudgeBack(vx, vy)
                 }
@@ -1586,7 +1615,11 @@ object MiniPlayerRuntime {
             val v = -caughtUp * vy / dragSpan
             val toNative = if (cancelled) p > 0.5f else p + v * 0.18f > 0.5f
             if (!caughtScene) {
+                // Caught on its way home into the pill (the card's own pull down): it is the
+                // plain card the pill brings back up, unless a scene stands behind the pill.
+                val plainDown = !toNative && owner.morphGoingToNative() == false
                 owner.releaseDrag(toNative, v)
+                if (plainDown) MiniPlayerRuntime.rememberPlain()
                 return
             }
             // A scene's morph, caught: where it is let go decides the scene. Up with the cover
@@ -1604,6 +1637,9 @@ object MiniPlayerRuntime {
         }
         val (toNative, velocity) = lift(pulled(ev.rawY), if (dragFromNative) vy else -vy,
             dragFromNative, dragThreshold, dragSpan, cancelled)
+        // The plain card pulled down (from the card, not out of a scene): the pill it lands on
+        // brings it back up as the plain card, not as the cover.
+        if (!toNative && dragFromNative && !owner.morphIsScene()) MiniPlayerRuntime.rememberPlain()
         owner.releaseDrag(toNative, velocity)
     } finally { android.os.Trace.endSection() } }
 
@@ -1667,7 +1703,10 @@ object MiniPlayerRuntime {
     @JvmStatic fun onNativeCardSwipeDown() {
         synchronized(controllers) { controllers.values.map { it.controller } }
             .firstOrNull { it.wantsNativeArtworkGesture() }
-            ?.showMiniPlayer()
+            ?.let { c ->
+                if (!Main.coverModeOn() && !CanvasHostBridge.hasBackgroundScene()) rememberPlain()
+                c.showMiniPlayer()
+            }
     }
 
     /** The torch button: the lock screen element the pill sits between, for probes. */
@@ -1993,6 +2032,7 @@ object MiniPlayerRuntime {
         val changed = synchronized(selectionLock) { sessionSelection.observe(token) }
         if (changed) {
             restoreScene = false
+            restorePlain = false
             Xp.log("MCMini: media session -> $packageName@${Integer.toHexString(token.hashCode())}; " +
                 "dynamic choice reset to mini")
         }
@@ -7399,8 +7439,13 @@ private class MiniPlayerController(
         trace("switch tap ${key.takeLast(6)} small=$small")
         val wasOut = x.movers[key]?.morph != null
         MiniPlayerRuntime.withMusicPillTap(key == MUSIC_ISLAND && !small) {
-            val restorePlayer = key == MUSIC_ISLAND && CanvasHostBridge.hasBackgroundScene() &&
-                !MiniPlayerRuntime.restoreScenePending()
+            val plainBack = key == MUSIC_ISLAND && MiniPlayerRuntime.takeRestorePlain()
+            val scenePending = MiniPlayerRuntime.restoreScenePending()
+            val restorePlayer = key == MUSIC_ISLAND && (plainBack || (CanvasHostBridge.hasBackgroundScene() &&
+                !scenePending))
+            // Swiped down out of the player-alone page: the tap brings that page back, not the
+            // full cover. takeRestoreScene applies the remembered page before the entry runs.
+            if (key == MUSIC_ISLAND && !plainBack) MiniPlayerRuntime.takeRestoreScene()
             requestUp(x, key, fromPill = !small, cover = key == MUSIC_ISLAND && !restorePlayer)
             // The music opens the cover from any place, as from the pill (tapIsland).
             if (key == MUSIC_ISLAND && !wasOut && !restorePlayer) {
@@ -7425,12 +7470,17 @@ private class MiniPlayerController(
     }
 
     private fun openCoverFromTap() {
-        if (!Main.sLockCover || CanvasHostBridge.hasBackgroundScene() && !MiniPlayerRuntime.restoreScenePending()) {
+        val plainBack = MiniPlayerRuntime.takeRestorePlain()
+        val scenePending = MiniPlayerRuntime.restoreScenePending()
+        if (plainBack || !Main.sLockCover || CanvasHostBridge.hasBackgroundScene() && !scenePending) {
             // Use the island flight so notifications reseat while music leaves the pill.
             if (othersBesideMusic()) expandNote(MUSIC_ISLAND)
             else controller?.sessionToken?.let(MiniPlayerRuntime::selectNative)
             return
         }
+        // Swiped down out of the player-alone page: takeRestoreScene sets the remembered page
+        // (setPlayerChosen) before the entry runs, so the pill opens where the card came from.
+        MiniPlayerRuntime.takeRestoreScene()
         MiniPlayerRuntime.forgetRestoreScene()
         // A notification still on its way - opening, or springing back out after a pull too
         // short to collapse it - is not "out" yet to expandedKey, and the cover came up over it
@@ -10332,6 +10382,8 @@ private class MiniPlayerController(
                 openCover()
                 return true
             }
+            // Out of the plain card's row, the pull opens the plain card again, not the cover.
+            if (key == MUSIC_ISLAND) MiniPlayerRuntime.takeRestorePlain()
             return startExchange(key)
         }
         if (prepareFlight(key) == null) return false
@@ -10383,10 +10435,22 @@ private class MiniPlayerController(
         // stood over the plain wallpaper (the user, 2026-10-22). Decided at the let-go, as the
         // super island's releaseDrag does: entered as the pull began, the card jumped up with
         // the finger still on it (2026-10-24). Canvas keeps its own player.
-        if (toRow && drag.opening && drag.key == MUSIC_ISLAND && !CanvasHostBridge.hasBackgroundScene() &&
-            Main.sLockCover && Main.miniPlayerCanShow()) {
-            if (!MiniPlayerRuntime.takeRestoreScene()) LockLyrics.setPlayerChosen(true)
-            handler.post { Main.miniPlayerEnterCover() }
+        if (drag.key == MUSIC_ISLAND) {
+            if (drag.opening && toRow) {
+                // Pulled back up out of the row: out of the plain card it came down from, or into
+                // the cover / lyrics scene it came down from - the bare pill's releaseDrag choice.
+                val plainBack = MiniPlayerRuntime.takeRestorePlain()
+                if (!plainBack && !CanvasHostBridge.hasBackgroundScene() &&
+                    Main.sLockCover && Main.miniPlayerCanShow()) {
+                    if (!MiniPlayerRuntime.takeRestoreScene()) LockLyrics.setPlayerChosen(true)
+                    handler.post { Main.miniPlayerEnterCover() }
+                }
+            }
+            // The plain card coming home into the row (not the cover or the lyrics behind it):
+            // the next pull up brings that plain card back, not the cover.
+            if (!drag.opening && !toRow && !Main.coverModeOn() && !CanvasHostBridge.hasBackgroundScene()) {
+                MiniPlayerRuntime.rememberPlain()
+            }
         }
         // Flung open short of the threshold: the list now, not once the card is there.
         if (toRow && drag.opening && drag.key == STACK_ISLAND && !drag.listAsked) {
@@ -11655,6 +11719,9 @@ private class MiniPlayerController(
     /** Whether the running morph belongs to a cover or lyrics entry or exit. */
     fun morphIsScene(): Boolean = morph != null && morphScene
 
+    /** Which end the morph was last heading to: the native card (true) or the pill (false). */
+    fun morphGoingToNative(): Boolean = morph?.toNative ?: false
+
     /** Lets go of a caught scene morph toward an end, the scene itself decided by the caller. */
     fun releaseMorph(toNative: Boolean, velocity: Float) {
         morph?.release(toNative, velocity)
@@ -11787,7 +11854,12 @@ private class MiniPlayerController(
         val token = controller?.sessionToken
         // Pulled up with no scene to go back to: the player alone, over the cover's blurred
         // artwork - as the native card it stood on the plain wallpaper (the user, 2026-10-22).
-        val backIntoScene = toNative && (MiniPlayerRuntime.takeRestoreScene() ||
+        // Pulled up out of the plain card it came down from: the plain card again, not the cover.
+        // Swiped down out of the player-alone page, pulled back up the same way: apply the
+        // remembered page before the entry runs so the cover does not land on the full page.
+        val plainBack = toNative && MiniPlayerRuntime.takeRestorePlain()
+        val sceneBack = !plainBack && toNative && MiniPlayerRuntime.takeRestoreScene()
+        val backIntoScene = !plainBack && toNative && (sceneBack ||
             (Main.sLockCover && Main.miniPlayerCanShow()).also { if (it) LockLyrics.setPlayerChosen(true) })
         if (!backIntoScene && token != null) {
             if (toNative) MiniPlayerRuntime.chooseNative(token) else MiniPlayerRuntime.chooseMini(token)
@@ -12206,8 +12278,12 @@ private class MiniPlayerController(
             { skip(next = true) },
             {
                 // Up undoes down: out of the cover or lyrics by a swipe, back into it by one.
-                if (MiniPlayerRuntime.takeRestoreScene()) Main.miniPlayerEnterCover()
-                else MiniPlayerRuntime.selectNative(current.sessionToken)
+                // The plain card it was pulled down from comes back as the plain card.
+                when {
+                    MiniPlayerRuntime.takeRestorePlain() -> MiniPlayerRuntime.selectNative(current.sessionToken)
+                    MiniPlayerRuntime.takeRestoreScene() -> Main.miniPlayerEnterCover()
+                    else -> MiniPlayerRuntime.selectNative(current.sessionToken)
+                }
             },
             { openCover() },
         )

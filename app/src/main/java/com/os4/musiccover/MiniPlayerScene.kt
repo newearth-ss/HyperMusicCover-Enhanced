@@ -123,7 +123,9 @@ internal object MiniPlayerScene {
         keyguardGoingAway = goingAway
         if (Main.sVideoWallpaper) CoverPush.videoKeyguardChanged()
         StatusBarArtwork.refresh()
-        if (goingAway) MiniPlayerRuntime.forgetRestoreScene()
+        // Unlocking to the desktop and locking again must not lose the page the pill came
+        // down from: the capsule the user taps is the same one, and its restore memory is
+        // only cleared by a real scene entry or a session change.
         MiniPlayerRuntime.refresh()
     }
 }

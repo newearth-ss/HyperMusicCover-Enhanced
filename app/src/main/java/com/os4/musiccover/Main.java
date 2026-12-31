@@ -8084,6 +8084,8 @@ public class Main extends XposedModule {
 
     /** Enter through the same route as the OEM artwork, with MiniPlayerRuntime owning the bridge. */
     static void miniPlayerEnterCover() {
+        // Entering the scene for real: whatever page was remembered for the pill no longer applies.
+        MiniPlayerRuntime.forgetRestoreScene();
         if (!miniPlayerCanShow()) return;
         // Taken before the entry moves anything: the lyrics grow out of the island as it is now.
         LockLyrics.notePopOrigin(MiniPlayerRuntime.musicIslandCentreOnScreen());
